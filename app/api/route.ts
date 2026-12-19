@@ -65,7 +65,7 @@ async function handle(req: Request) {
       z.object({ transcript: z.string().max(1200) }),
       "Transcribe only the complete visible question. Ignore partially cropped lines at the edges. Do not solve it. Return empty transcript if unclear.",
       {},
-      350,
+      110,
       image,
     );
   if (op === "chapters" || (op === "lookup" && chapter && q))
@@ -100,10 +100,10 @@ async function handle(req: Request) {
       const general = await ask(
         z.object({ answer: text }),
         mode === "Explain simply"
-          ? "Answer the student question from general knowledge with a concrete example in 3 short sentences."
-          : "Answer the student question from general knowledge in two short sentences.",
+          ? "Explain the student question from general knowledge as if teaching a 5-to-6-year-old kid: use simple everyday words, no jargon, and one concrete everyday example in 3 short sentences. Reply in the same language as the question."
+          : "Answer the student question directly from general knowledge in 2 short sentences. Reply in the same language as the question.",
         { question: q },
-        220,
+        mode === "Explain simply" ? 115 : 85,
       );
       return { ...general, refs: [] };
     }
@@ -117,11 +117,12 @@ async function handle(req: Request) {
       "Set supported true only if provided passages directly answer the question. " +
         (op === "book"
           ? "Use only the passages. Give a brief two-sentence answer, one key idea, one hard term and plain meaning."
-          : "If unsupported answer from general knowledge. " +
+          : "If unsupported answer from general knowledge. Reply in the same language as the question. " +
             (mode === "Explain simply"
-              ? "Explain like a friendly tutor with an example in 3 sentences."
+              ? "Explain as if teaching a 5-to-6-year-old kid using simple everyday words, no jargon, and one concrete everyday example in 3 short sentences."
               : "Give a direct answer in 2 short sentences.")),
       { question: q, passages: context },
+      op === "book" ? 350 : mode === "Explain simply" ? 115 : 85,
     );
     if (op === "book" && !r.supported)
       throw Error(

@@ -1,0 +1,223 @@
+import { useState } from "react";
+import { Upload, FileText, ArrowRight, Plus, NotebookPen } from "lucide-react";
+import { demo, type Kit, type Page } from "../lib/domain";
+import { api, Plane, type Runner, type Study } from "./ui";
+export function Importer({
+  library,
+  select,
+  run,
+  busy,
+}: {
+  library: Study[];
+  select: (s: Study) => void;
+  run: Runner;
+  busy: boolean;
+}) {
+  const [source, preview] = useState<Page[]>([]),
+    [name, title] = useState(""),
+    [paste, edit] = useState(false),
+    [draft, type] = useState(""),
+    [from, first] = useState(1),
+    [to, last] = useState(1);
+  const empty = { minutes: 10, exam: "", attempts: [], done: [], again: [] };
+  function backup() {
+    select(
+      library.find((x) => x.id === "demo") || {
+        ...empty,
+        kit: demo,
+        name: "Forces and Motion",
+        pages: [],
+        kind: "Preloaded demo",
+        id: "demo",
+      },
+    );
+  }
+  function upload(f?: File) {
+    if (!f || busy) return;
+    run("Reading PDF…", async () => {
+      if (f.size > 10000000)
+        throw Error("Choose a PDF under 10 MB, or paste the chapter.");
+      const pages = await api<Page[]>(f);
+      if (!pages.some((p) => p.text.trim())) {
+        edit(true);
+        throw Error("No readable text. Paste the chapter instead.");
+      }
+      title(f.name);
+      preview(pages);
+      first(1);
+      last(1);
+      edit(false);
+    });
+  }
+  const selected = paste
+    ? [{ n: 1, text: draft.trim() }]
+    : source.filter((p) => p.n >= from && p.n <= to);
+  const count = selected.reduce((n, p) => n + p.text.length, 0);
+  function create() {
+    run(
+      "Qwen is building your study kit. This can take a few minutes…",
+      async () => {
+        if (
+          !paste &&
+          (!Number.isInteger(from) ||
+            !Number.isInteger(to) ||
+            from < 1 ||
+            to > source.length ||
+            from > to)
+        )
+          throw Error("Check your page range.");
+        if (count < 80 || selected.some((p) => !p.text.trim()))
+          throw Error("Choose readable pages or paste at least 80 characters.");
+        if (count > 7000)
+          throw Error("Shorten the excerpt to 7,000 characters.");
+        const src = {
+          name: paste ? "Pasted chapter" : name,
+          kind: paste ? "Excerpt" : "PDF",
+          pages: selected,
+        };
+        const id = Array.from(
+          new Uint8Array(
+            await crypto.subtle.digest(
+              "SHA-256",
+              new TextEncoder().encode(JSON.stringify(src)),
+            ),
+          ),
+        ).join("-");
+        select(
+          library.find((x) => x.id === id) || {
+            ...src,
+            ...empty,
+            id,
+            kit: await api<Kit>({ op: "kit", pages: selected }),
+          },
+        );
+      },
+    );
+  }
+  return (
+    <>
+      <section className="intro">
+        <div>
+          <h1>Build a study kit</h1>
+          <p>
+            Turn a chapter into notes, flashcards, a quiz and a revision plan.
+          </p>
+        </div>
+        <Plane />
+      </section>
+      <section className="sheet">
+        <div className="row tabs">
+          <button
+            className={!paste ? "active" : ""}
+            onClick={() => edit(false)}
+          >
+            <Upload /> Upload PDF
+          </button>
+          <button className={paste ? "active" : ""} onClick={() => edit(true)}>
+            <FileText /> Paste text
+          </button>
+        </div>
+        {paste ? (
+          <textarea
+            autoFocus
+            rows={8}
+            placeholder="Paste a chapter or a short excerpt here…"
+            value={draft}
+            onChange={(e) => type(e.target.value)}
+          />
+        ) : !source.length ? (
+          <label
+            className="drop"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              upload(e.dataTransfer.files[0]);
+            }}
+          >
+            <input
+              type="file"
+              accept="application/pdf"
+              onChange={(e) => upload(e.target.files?.[0])}
+            />
+            <div className="file">
+              <FileText size={34} />
+              <Plus size={16} />
+            </div>
+            <strong>Drop your PDF here</strong>
+            <small>Text-based PDF up to 10 MB</small>
+            <span className="primary">
+              Choose PDF <ArrowRight />
+            </span>
+          </label>
+        ) : (
+          <>
+            <div className="row spread">
+              <strong>{name}</strong>
+              <button onClick={() => preview([])}>Change file</button>
+            </div>
+            <p>
+              Check the chapter title and edition. Select PDF viewer pages 1–
+              {source.length}, excluding contents and the next chapter.
+            </p>
+            <div className="row">
+              <label>
+                From{" "}
+                <input
+                  type="number"
+                  value={from}
+                  onChange={(e) => first(+e.target.value)}
+                />
+              </label>
+              <label>
+                Through{" "}
+                <input
+                  type="number"
+                  value={to}
+                  onChange={(e) => last(+e.target.value)}
+                />
+              </label>
+            </div>
+            <div className="preview">
+              {selected.map((p) => (
+                <p key={p.n}>
+                  <b>Page {p.n}</b>{" "}
+                  {p.text || "No text available. Paste this page instead."}
+                </p>
+              ))}
+            </div>
+          </>
+        )}
+        {(paste || source.length > 0) && (
+          <div className="row spread">
+            <small>{count} / 7,000 characters</small>
+            <button className="primary" disabled={busy} onClick={create}>
+              Build study kit <ArrowRight />
+            </button>
+          </div>
+        )}
+      </section>
+      <section className="sample row">
+        <span className="icon">
+          <NotebookPen />
+        </span>
+        <div>
+          <strong>Forces and Motion</strong>
+          <small>Preloaded demo · 4 questions</small>
+        </div>
+        <button disabled={busy} onClick={backup}>
+          Open demo chapter <ArrowRight />
+        </button>
+      </section>
+      {library.length > 0 && (
+        <>
+          <h2>Saved kits</h2>
+          {library.map((k) => (
+            <button key={k.id} disabled={busy} onClick={() => select(k)}>
+              {k.kit.title} · {k.kind}
+            </button>
+          ))}
+        </>
+      )}
+    </>
+  );
+}

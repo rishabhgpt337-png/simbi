@@ -1062,3 +1062,332 @@ details[open] summary {
     justify-content: flex-end;
   }
 }
+
+/* === Full-Screen 3D Welcome Gate & Interactive Slide-to-Continue === */
+.welcome-gate {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 14px;
+  background: radial-gradient(circle at 20% 20%, #eef2ff 0%, #f4f6fb 55%, #eceff6 100%);
+}
+
+.welcome-phone {
+  width: min(410px, 100%);
+  background: #f7f6f2;
+  border-radius: 38px;
+  overflow: hidden;
+  border: 1px solid rgba(24, 41, 73, 0.08);
+  box-shadow:
+    0 28px 70px rgba(24, 41, 73, 0.14),
+    0 4px 14px rgba(24, 41, 73, 0.06);
+  display: flex;
+  flex-direction: column;
+}
+
+.welcome-stage {
+  position: relative;
+  height: 310px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.welcome-arcs {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.welcome-arcs .arc {
+  position: absolute;
+  border-radius: 50%;
+  border: 22px solid transparent;
+}
+
+.welcome-arcs .arc-1 {
+  width: 220px;
+  height: 220px;
+  border-top-color: #7bdcb5;
+  border-left-color: #fb923c;
+  transform: rotate(-18deg);
+  opacity: 0.72;
+}
+
+.welcome-arcs .arc-2 {
+  width: 300px;
+  height: 300px;
+  border-top-color: #cbd5e1;
+  border-right-color: #7dd3fc;
+  transform: rotate(22deg);
+  opacity: 0.65;
+}
+
+.welcome-arcs .arc-3 {
+  width: 375px;
+  height: 375px;
+  border-left-color: #e2e8f0;
+  border-bottom-color: #fde68a;
+  transform: rotate(-8deg);
+  opacity: 0.55;
+}
+
+.welcome-3d-scene {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.18s ease-out;
+  z-index: 2;
+}
+
+.book-3d {
+  position: relative;
+  width: 174px;
+  height: 214px;
+  transform-style: preserve-3d;
+  transform: rotateY(-18deg) rotateX(8deg);
+  animation: float3d 4.2s ease-in-out infinite;
+}
+
+@keyframes float3d {
+  0%,
+  100% {
+    transform: rotateY(-18deg) rotateX(8deg) translateY(0px);
+  }
+  50% {
+    transform: rotateY(-12deg) rotateX(11deg) translateY(-10px);
+  }
+}
+
+.book-3d-cover {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px 22px 22px 16px;
+  background: linear-gradient(145deg, #2555da 0%, #5b47ff 62%, #d926a9 100%);
+  color: #ffffff;
+  padding: 22px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  box-shadow:
+    16px 22px 38px rgba(37, 85, 218, 0.34),
+    inset 0 2px 0 rgba(255, 255, 255, 0.35);
+  transform: translateZ(16px);
+}
+
+.book-3d-spine {
+  position: absolute;
+  left: -14px;
+  top: 4px;
+  bottom: 4px;
+  width: 24px;
+  border-radius: 12px 0 0 12px;
+  background: linear-gradient(180deg, #1a3ea8 0%, #4328b8 100%);
+  transform: rotateY(-70deg) translateZ(6px);
+}
+
+.book-3d-pages {
+  position: absolute;
+  right: -10px;
+  top: 10px;
+  bottom: 10px;
+  width: 18px;
+  border-radius: 0 8px 8px 0;
+  background: repeating-linear-gradient(
+    90deg,
+    #ffffff 0px,
+    #ffffff 2px,
+    #e2e8f0 2px,
+    #e2e8f0 4px
+  );
+  transform: rotateY(75deg) translateZ(2px);
+}
+
+.book-3d-badge {
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.book-3d-brand {
+  font-size: 24px;
+  font-weight: 850;
+  letter-spacing: -0.6px;
+}
+
+.book-3d-tag {
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cube-float {
+  position: absolute;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #ffffff 0%, #dbeafe 100%);
+  box-shadow: 0 12px 24px rgba(24, 41, 73, 0.14);
+}
+
+.cube-top-left {
+  width: 34px;
+  height: 34px;
+  top: -12px;
+  left: -34px;
+  transform: translateZ(34px) rotate(18deg);
+}
+
+.cube-bottom-right {
+  width: 26px;
+  height: 26px;
+  bottom: 8px;
+  right: -30px;
+  background: linear-gradient(135deg, #fef08a 0%, #fb923c 100%);
+  transform: translateZ(40px) rotate(-22deg);
+}
+
+.welcome-sheet {
+  background: #ffffff;
+  border-radius: 34px 34px 0 0;
+  padding: 24px 26px 30px;
+  text-align: center;
+  box-shadow: 0 -10px 30px rgba(24, 41, 73, 0.05);
+  margin-top: -18px;
+  position: relative;
+  z-index: 3;
+}
+
+.welcome-dots {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  margin-bottom: 16px;
+}
+
+.welcome-dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border-radius: 999px;
+  background: #d9e0ef;
+}
+
+.welcome-dot.is-active {
+  width: 24px;
+  background: var(--blue);
+}
+
+.welcome-sheet h1 {
+  margin: 0 0 10px;
+  font-size: 28px;
+  line-height: 1.15;
+  letter-spacing: -0.7px;
+  color: #111827;
+}
+
+.welcome-sheet p {
+  margin: 0 0 24px;
+  color: #64748b;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.slide-track {
+  position: relative;
+  height: 62px;
+  border-radius: 999px;
+  background: #eceef2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  user-select: none;
+  touch-action: none;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.slide-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(37, 85, 218, 0.14), rgba(108, 71, 255, 0.22));
+  pointer-events: none;
+  transition: width 0.12s ease;
+}
+
+.slide-thumb {
+  position: absolute;
+  left: 5px;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #111827;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(24, 41, 73, 0.14);
+  cursor: grab;
+  z-index: 2;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.slide-thumb.is-dragging {
+  cursor: grabbing;
+  transition: none;
+}
+
+.slide-label {
+  font-size: 15px;
+  font-weight: 700;
+  color: #1e293b;
+  z-index: 1;
+}
+
+.slide-chevrons {
+  position: absolute;
+  right: 20px;
+  display: inline-flex;
+  align-items: center;
+  color: #475569;
+  z-index: 1;
+}
+
+.slide-chevrons .chev-1 {
+  opacity: 0.3;
+  animation: chevPulse 1.4s infinite 0s;
+}
+.slide-chevrons .chev-2 {
+  opacity: 0.6;
+  margin-left: -8px;
+  animation: chevPulse 1.4s infinite 0.2s;
+}
+.slide-chevrons .chev-3 {
+  opacity: 0.95;
+  margin-left: -8px;
+  animation: chevPulse 1.4s infinite 0.4s;
+}
+
+@keyframes chevPulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}

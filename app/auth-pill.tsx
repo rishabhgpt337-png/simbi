@@ -92,11 +92,7 @@ export function AuthPill({
           disabled={busy}
         >
           <GoogleIcon />
-          <span>
-            {profile.supabaseConfigured
-              ? "Sign in with Google"
-              : profile.displayName}
-          </span>
+          <span>Sign in</span>
         </button>
       )}
 

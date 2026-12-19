@@ -11,7 +11,6 @@ import {
   Layers,
   Flame,
   LayoutDashboard,
-  Sparkles,
 } from "lucide-react";
 import { queue } from "../lib/plan";
 import {
@@ -380,6 +379,10 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
 
   const home = tab === 0 && view === "New";
 
+  if (showOnboard) {
+    return <Onboarding onDismiss={dismissOnboarding} />;
+  }
+
   return (
     <>
       <header>
@@ -423,23 +426,20 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
               <Flame size={15} />
               <span>{summary.currentStreak}d</span>
             </button>
-            <button
-              type="button"
-              className="tour-chip"
-              onClick={() => setShowOnboard((v) => !v)}
-              title="Welcome tour"
-            >
-              <Sparkles size={14} />
-              <span>Tour</span>
-            </button>
             <AuthPill
               profile={profile}
               onGoogleLogin={async () => {
                 const sb = getSupabaseBrowserClient();
-                if (!sb) throw Error("Supabase is not configured.");
+                if (!sb)
+                  throw Error(
+                    "Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to enable Google Sign-In.",
+                  );
                 const { error: authErr } = await sb.auth.signInWithOAuth({
                   provider: "google",
-                  options: { redirectTo: window.location.origin },
+                  options: {
+                    redirectTo: window.location.origin,
+                    queryParams: { prompt: "select_account" },
+                  },
                 });
                 if (authErr) throw Error(authErr.message);
               }}
@@ -472,7 +472,6 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
       </header>
       <main>
         {warning && <p>{warning}</p>}
-        {showOnboard && <Onboarding onDismiss={dismissOnboarding} />}
 
         {tab === 0 && (
           <div className="dash-toggle-bar">

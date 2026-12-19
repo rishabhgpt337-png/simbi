@@ -28,9 +28,20 @@ export class ApiError extends Error {
     super(message);
   }
 }
-export async function api<T>(data: object, action = "local"): Promise<T> {
+export async function api<T>(
+  data: object,
+  action = "local",
+  callerSignal?: AbortSignal,
+): Promise<T> {
   const pdf = data instanceof File;
+  const limit = pdf ? 25000 : "op" in data && data.op === "kit" ? 120000 : 0;
+  const timeoutSignal = limit ? AbortSignal.timeout(limit) : undefined;
+  const signal =
+    timeoutSignal && callerSignal
+      ? AbortSignal.any([timeoutSignal, callerSignal])
+      : timeoutSignal || callerSignal;
   const r = await fetch("/api", {
+    signal,
     method: "POST",
     headers: {
       "x-studyfold": action,
@@ -38,6 +49,14 @@ export async function api<T>(data: object, action = "local"): Promise<T> {
     },
     body: pdf ? data : JSON.stringify(data),
   }).catch(() => {
+    if (callerSignal?.aborted)
+      throw Error("Cancelled. Edit your selection or retry whenever ready.");
+    if (timeoutSignal?.aborted)
+      throw Error(
+        pdf
+          ? "PDF extraction timed out. Try a smaller PDF or paste text."
+          : "Kit generation timed out. Check Ollama and try a shorter selection.",
+      );
     throw Error(
       "Cannot reach the app. Check the laptop server and your connection, then retry.",
     );

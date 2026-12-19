@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ScanLine, Search, Volume2, VolumeX } from "lucide-react";
+import { ScanLine, Search, Volume2 } from "lucide-react";
 import { api, Cards, type Study, type Runner } from "./ui";
 import { SimbiMascot, playSimbiChime, speakSimbi } from "./simbi-mascot";
 import type { Card } from "../lib/domain";
@@ -54,8 +54,7 @@ export function Tutor({
     [reply, answer] = useState<Reply>(),
     [usedMode, setUsedMode] = useState(""),
     [cards, show] = useState<Card[]>(),
-    [confirmed, confirm] = useState(false),
-    [soundOn, setSoundOn] = useState(true);
+    [confirmed, confirm] = useState(false);
   useEffect(() => {
     if (initialQuestion) {
       type(initialQuestion);
@@ -98,7 +97,7 @@ export function Tutor({
           pages: chapter === "kit" ? study?.pages : undefined,
         }),
       );
-      if (soundOn) playSimbiChime("reply");
+      playSimbiChime("reply");
     });
   }
   function flash() {
@@ -132,19 +131,6 @@ export function Tutor({
               Tap Simbi or ask anything—replies in your language.
             </p>
           </div>
-          <button
-            type="button"
-            className={`sound-toggle ${soundOn ? "is-on" : ""}`}
-            onClick={() => {
-              const next = !soundOn;
-              setSoundOn(next);
-              if (next) playSimbiChime("greet");
-            }}
-            title={soundOn ? "Mute Simbi sound effects" : "Turn on Simbi sound effects"}
-          >
-            {soundOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
-            <span>{soundOn ? "Sound" : "Muted"}</span>
-          </button>
         </div>
       )}
       <section className="sheet">

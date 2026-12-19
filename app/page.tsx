@@ -43,7 +43,6 @@ import { LensScanner } from "./lens-scanner";
 const nav = ["Study kit", "Revision", "Book 1", "Ask"];
 const icons = [BookOpen, CalendarDays, BookMarked, MessageCircle];
 const baseStorage = "studyfold.v4.1";
-const onboardKey = "studyfold.onboarded.v1";
 
 function kitStorageKey(learnerId: string) {
   return learnerId === "local-default"
@@ -151,7 +150,7 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [library, setLib] = useState<Study[]>([]),
     [events, setEvents] = useState<StudyEventRecord[]>([]),
-    [showOnboard, setShowOnboard] = useState(false),
+    [showOnboard, setShowOnboard] = useState(true),
     [showDash, setShowDash] = useState(true),
     [sampleMode, setSampleMode] = useState(false),
     [tab, go] = useState(0),
@@ -165,14 +164,6 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
   const s = library[0],
     items = s?.kit.items,
     weak = queue(s?.attempts || []);
-
-  useEffect(() => {
-    try {
-      if (!localStorage.getItem(onboardKey)) setShowOnboard(true);
-    } catch {
-      setShowOnboard(false);
-    }
-  }, []);
 
   useEffect(() => {
     const sb = getSupabaseBrowserClient();
@@ -311,9 +302,6 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
 
   function dismissOnboarding() {
     setShowOnboard(false);
-    try {
-      localStorage.setItem(onboardKey, "1");
-    } catch {}
   }
 
   function save(all: Study[]) {

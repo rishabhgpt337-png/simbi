@@ -16,12 +16,15 @@ with sync_playwright() as pw:
         route.fulfill(status=400,content_type="application/json",
                       body=json.dumps({"error":"Qwen unavailable for this test."}))
 
+    if page.locator(".slide-label").count():
+        click("Continue")
+    page.get_by_text("Paste text",exact=True).wait_for()
     page.route("**/api",fail_model)
     click("Paste text")
     page.locator("textarea").fill("Example input about a stationary book on a table. "*4)
     click("Build study kit")
     page.get_by_text("Qwen unavailable for this test.").wait_for()
-    assert not page.locator("article").count()
+    assert not page.get_by_text("New practice",exact=True).count()
     page.unroute("**/api")
     click("Open demo chapter")
     click("New practice")
@@ -37,6 +40,8 @@ with sync_playwright() as pw:
     page.get_by_text("Recheck · Normal force",exact=True).wait_for()
     click("Mark done")
     page.reload()
+    if page.locator(".slide-label").count():
+        click("Continue")
     page.get_by_text("Flashcards",exact=True).wait_for()
     page.locator("nav button").nth(1).click()
     page.get_by_text("Done",exact=True).wait_for()

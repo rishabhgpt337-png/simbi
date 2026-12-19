@@ -2,7 +2,7 @@ import { hint } from "../../lib/hint";
 import { authorize, failure } from "../../lib/access";
 import { execFile } from "node:child_process";
 import { z } from "zod";
-import { ask, generate } from "../../lib/model";
+import { ask, generate, type Timings } from "../../lib/model";
 import { page, card } from "../../lib/domain";
 const text = z.string().trim().min(1).max(1200);
 const input = z.object({
@@ -43,22 +43,24 @@ function read(data: Buffer, pdf = false) {
     proc.stdin?.end(data);
   });
 }
-async function handle(req: Request) {
+async function handle(req: Request, times: Timings) {
   const pdf = req.headers.get("content-type") === "application/pdf";
   const size = Number(req.headers.get("content-length"));
   if (!size || size > (pdf ? 10000000 : 4500000))
     throw Error("File too large. Limit PDF to 10 MB and photo to 3 MB.");
   const bytes = Buffer.from(await req.arrayBuffer());
-  if (pdf) return read(bytes, true);
+  if (pdf) {
+    const start = performance.now();
+    try {
+      return await read(bytes, true);
+    } finally {
+      times.extract = performance.now() - start;
+    }
+  }
   const data = input.parse(JSON.parse(bytes.toString()));
   const { op, q, mode, chapter, pages, image } = data;
   if (op === "kit" && pages?.length) {
-    if (
-      pages.some((p) => !p.text.trim()) ||
-      pages.reduce((n, p) => n + p.text.length, 0) > 7000
-    )
-      throw Error("Select readable pages up to 7,000 characters.");
-    return generate(pages);
+    return generate(pages, times, req.signal);
   }
   if (op === "scan" && image)
     return ask(
@@ -137,6 +139,23 @@ async function handle(req: Request) {
 }
 let running = 0;
 export async function POST(req: Request) {
+  const times: Timings = {};
+  const start = performance.now();
+  const response = await respond(req, times);
+  times.total = performance.now() - start;
+  response.headers.set(
+    "Server-Timing",
+    Object.entries(times)
+      .map(([name, ms]) =>
+        name === "attempts"
+          ? 'attempts;desc="' + ms + '"'
+          : name + ";dur=" + ms.toFixed(1),
+      )
+      .join(", "),
+  );
+  return response;
+}
+async function respond(req: Request, times: Timings) {
   const denied = await authorize(req);
   if (denied) return denied;
   if (running >= 4)
@@ -147,7 +166,7 @@ export async function POST(req: Request) {
     );
   running++;
   try {
-    return Response.json(await handle(req), {
+    return Response.json(await handle(req, times), {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (e) {

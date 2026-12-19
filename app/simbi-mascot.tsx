@@ -16,28 +16,36 @@ export function playSimbiChime(kind: "greet" | "scan" | "reply" = "reply") {
     const now = ctx.currentTime;
     const notes =
       kind === "greet"
-        ? [523.25, 659.25]
+        ? [392.0, 493.88]
         : kind === "scan"
-          ? [587.33, 783.99, 987.77]
-          : [659.25, 783.99, 1046.5];
+          ? [392.0, 493.88, 587.33]
+          : [440.0, 554.37, 659.25];
     notes.forEach((freq, i) => {
       const osc = ctx.createOscillator();
+      const overtone = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = "sine";
-      const t0 = now + i * 0.075;
+      overtone.type = "triangle";
+      const t0 = now + i * 0.11;
       osc.frequency.setValueAtTime(freq, t0);
-      osc.frequency.exponentialRampToValueAtTime(freq * 1.06, t0 + 0.09);
+      overtone.frequency.setValueAtTime(freq * 2, t0);
       gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.exponentialRampToValueAtTime(0.08, t0 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.038, t0 + 0.045);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.42);
+      const overGain = ctx.createGain();
+      overGain.gain.setValueAtTime(0.18, t0);
       osc.connect(gain);
+      overtone.connect(overGain);
+      overGain.connect(gain);
       gain.connect(ctx.destination);
       osc.start(t0);
-      osc.stop(t0 + 0.15);
+      overtone.start(t0);
+      osc.stop(t0 + 0.44);
+      overtone.stop(t0 + 0.44);
     });
     setTimeout(() => {
       void ctx.close().catch(() => {});
-    }, 600);
+    }, 1000);
   } catch {
     // Ignore autoplay or AudioContext restrictions
   }
@@ -48,8 +56,19 @@ export function speakSimbi(text: string) {
   try {
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.rate = 1.0;
-    u.pitch = 1.12;
+    const voices = window.speechSynthesis.getVoices();
+    const isHindi = /[\u0900-\u097F]/.test(text);
+    const preferred = isHindi
+      ? voices.find((v) => /hi[-_]IN/i.test(v.lang))
+      : voices.find((v) =>
+          /natural|neural|aria|jenny|samantha|google.*english|zira|hazel/i.test(
+            v.name,
+          ),
+        ) || voices.find((v) => /^en/i.test(v.lang));
+    if (preferred) u.voice = preferred;
+    u.rate = 0.94;
+    u.pitch = 1.02;
+    u.volume = 0.9;
     window.speechSynthesis.speak(u);
   } catch {
     // Ignore unsupported speech synthesis

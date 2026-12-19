@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Upload, FileText, ArrowRight, Plus, NotebookPen } from "lucide-react";
 import { demo, type Kit, type Page } from "../lib/domain";
 import { api, Plane, type Runner, type Study } from "./ui";
@@ -19,6 +19,26 @@ export function Importer({
     [draft, type] = useState(""),
     [from, first] = useState(1),
     [to, last] = useState(1);
+  const [stage, setStage] = useState("");
+  const [seconds, setSeconds] = useState(0);
+  const jobRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  function cancel() {
+    jobRef.current++;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setStage("");
+  }
+  useEffect(() => {
+    if (!stage) return;
+    const start = Date.now();
+    setSeconds(0);
+    const timer = setInterval(
+      () => setSeconds(Math.floor((Date.now() - start) / 1000)),
+      1000,
+    );
+    return () => clearInterval(timer);
+  }, [stage]);
   const empty = { minutes: 10, exam: "", attempts: [], done: [], again: [] };
   function backup() {
     select(
@@ -34,18 +54,33 @@ export function Importer({
   }
   function upload(f?: File) {
     if (!f || busy) return;
+    const jobId = ++jobRef.current;
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
     run("Reading PDF…", async () => {
       if (f.size > 10000000)
         throw Error("Choose a PDF under 10 MB, or paste the chapter.");
-      const pages = await api<Page[]>(f);
+      setStage("Extracting PDF text");
+      const pages = await api<Page[]>(f, "local", ac.signal).finally(() => {
+        if (jobRef.current === jobId) setStage("");
+      });
+      if (jobRef.current !== jobId) return;
       if (!pages.some((p) => p.text.trim())) {
         edit(true);
-        throw Error("No readable text. Paste the chapter instead.");
+        throw Error(
+          "No readable text in this PDF (it may be scanned). Paste the chapter or use Scan and learn.",
+        );
       }
       title(f.name);
       preview(pages);
       first(1);
-      last(1);
+      last(
+        pages.length <= 100 &&
+          pages.reduce((n, p) => n + p.text.length, 0) <= 200000
+          ? pages.length
+          : 1,
+      );
       edit(false);
     });
   }
@@ -54,22 +89,32 @@ export function Importer({
     : source.filter((p) => p.n >= from && p.n <= to);
   const count = selected.reduce((n, p) => n + p.text.length, 0);
   function create() {
-    run(
-      "Qwen is building your study kit. This can take a few minutes…",
-      async () => {
-        if (
-          !paste &&
-          (!Number.isInteger(from) ||
-            !Number.isInteger(to) ||
-            from < 1 ||
-            to > source.length ||
-            from > to)
-        )
-          throw Error("Check your page range.");
-        if (count < 80 || selected.some((p) => !p.text.trim()))
-          throw Error("Choose readable pages or paste at least 80 characters.");
-        if (count > 7000)
-          throw Error("Shorten the excerpt to 7,000 characters.");
+    const jobId = ++jobRef.current;
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+    run("Building four topics from the selected text…", async () => {
+      if (
+        !paste &&
+        (!Number.isInteger(from) ||
+          !Number.isInteger(to) ||
+          from < 1 ||
+          to > source.length ||
+          from > to)
+      )
+        throw Error("Check your page range.");
+      if (count < 80 || !selected.some((p) => p.text.trim()))
+        throw Error("Choose readable pages or paste at least 80 characters.");
+      if (
+        count > 200000 ||
+        selected.length > 100 ||
+        selected.some((p) => p.text.length > 14000)
+      )
+        throw Error(
+          "Select up to 100 pages and 200,000 characters, with at most 14,000 characters per page or paste.",
+        );
+      setStage("Preparing the selected text");
+      try {
         const src = {
           name: paste ? "Pasted chapter" : name,
           kind: paste ? "Excerpt" : "PDF",
@@ -83,16 +128,17 @@ export function Importer({
             ),
           ),
         ).join("-");
-        select(
-          library.find((x) => x.id === id) || {
-            ...src,
-            ...empty,
-            id,
-            kit: await api<Kit>({ op: "kit", pages: selected }),
-          },
-        );
-      },
-    );
+        setStage("Generating four topics with local Qwen");
+        const existing = library.find((x) => x.id === id);
+        const kit =
+          existing?.kit ??
+          (await api<Kit>({ op: "kit", pages: selected }, "local", ac.signal));
+        if (jobRef.current !== jobId) return;
+        select(existing || { ...src, ...empty, id, kit });
+      } finally {
+        if (jobRef.current === jobId) setStage("");
+      }
+    });
   }
   return (
     <>
@@ -189,9 +235,31 @@ export function Importer({
         )}
         {(paste || source.length > 0) && (
           <div className="row spread">
-            <small>{count} / 7,000 characters</small>
+            <small>
+              {count.toLocaleString()} characters · {selected.length}{" "}
+              {paste ? "excerpt" : "page(s)"}
+            </small>
             <button className="primary" disabled={busy} onClick={create}>
               Build study kit <ArrowRight />
+            </button>
+          </div>
+        )}
+        {count > 1000 && (
+          <p>
+            Check the range before building. Simbi samples four parts across
+            your selection, including the end. Blank pages are skipped.
+          </p>
+        )}
+        {stage && (
+          <div className="row spread" role="status">
+            <small>
+              {stage} · {seconds}s
+              {seconds >= 35
+                ? " · Still waiting for a validated response. The request stops automatically after two minutes."
+                : ""}
+            </small>
+            <button type="button" onClick={cancel}>
+              Cancel
             </button>
           </div>
         )}

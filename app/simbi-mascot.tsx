@@ -2,7 +2,12 @@
 
 import { useState } from "react";
 
-export type SimbiState = "idle" | "thinking" | "speaking";
+export type SimbiState =
+  | "idle"
+  | "thinking"
+  | "celebrate"
+  | "encourage"
+  | "speaking";
 
 export function playSimbiChime(kind: "greet" | "scan" | "reply" = "reply") {
   if (typeof window === "undefined") return;
@@ -60,16 +65,28 @@ export function SimbiMascot({
   size = 48,
   state = "idle",
   interactive = false,
+  variant = "circle",
 }: {
   size?: number;
   state?: SimbiState;
   interactive?: boolean;
+  variant?: "circle" | "tile";
 }) {
   const [hop, setHop] = useState(false);
+  const resolved = state === "speaking" ? "celebrate" : state;
+
+  const auraFill =
+    resolved === "thinking"
+      ? "#DDF4FF"
+      : resolved === "celebrate"
+        ? "#D7FFB8"
+        : resolved === "encourage"
+          ? "#FFF4CC"
+          : "#F7F7F7";
 
   return (
     <span
-      className={`simbi-figure simbi-${state} ${hop ? "simbi-hop" : ""}`}
+      className={`simbi-figure simbi-${resolved} ${hop ? "simbi-hop" : ""}`}
       style={{ width: size, height: size }}
       aria-hidden={!interactive}
       onClick={
@@ -82,91 +99,83 @@ export function SimbiMascot({
           : undefined
       }
     >
-      <span className="simbi-aura" />
-      <svg viewBox="0 0 80 80" width={size} height={size} fill="none">
-        <defs>
-          <linearGradient id="simbiFeather" x1="20" y1="10" x2="60" y2="70" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#3b82f6" />
-            <stop offset="55%" stopColor="#245bff" />
-            <stop offset="100%" stopColor="#1d4ed8" />
-          </linearGradient>
-          <linearGradient id="simbiWing" x1="0" y1="28" x2="0" y2="62" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#1d4ed8" />
-            <stop offset="100%" stopColor="#1e3a8a" />
-          </linearGradient>
-          <radialGradient id="simbiChest" cx="50%" cy="35%" r="65%">
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="100%" stopColor="#dbeafe" />
-          </radialGradient>
-        </defs>
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 40 40"
+        fill="none"
+        aria-hidden="true"
+      >
+        {variant === "tile" ? (
+          <>
+            <rect width="40" height="40" rx="12" fill="#58CC02" />
+            <ellipse cx="20" cy="22" rx="13" ry="12" fill="#2F8500" />
+          </>
+        ) : (
+          <>
+            <circle cx="20" cy="20" r="19" fill={auraFill} />
+            <ellipse cx="20" cy="22" rx="13" ry="12" fill="#58CC02" />
+          </>
+        )}
 
-        {/* Celebratory sparkles when speaking */}
-        <path
-          className="simbi-spark s1"
-          d="M11 16 L13 11 L15 16 L20 18 L15 20 L13 25 L11 20 L6 18 Z"
-          fill="#f59e0b"
-        />
-        <path
-          className="simbi-spark s2"
-          d="M67 14 L68.5 10 L70 14 L74 15.5 L70 17 L68.5 21 L67 17 L63 15.5 Z"
-          fill="#38bdf8"
-        />
-
-        {/* Animated wings */}
-        <path
-          className="simbi-wing-l"
-          d="M17 37 C7 40, 6 56, 16 60 C21 62, 24 53, 22 42 Z"
-          fill="url(#simbiWing)"
-        />
-        <path
-          className="simbi-wing-r"
-          d="M63 37 C73 40, 74 56, 64 60 C59 62, 56 53, 58 42 Z"
-          fill="url(#simbiWing)"
-        />
-
-        {/* Feet */}
-        <ellipse cx="31" cy="70" rx="6.5" ry="3.2" fill="#f59e0b" />
-        <ellipse cx="49" cy="70" rx="6.5" ry="3.2" fill="#f59e0b" />
-
-        {/* Expressive head tufts */}
-        <path d="M22 22 C16 9, 28 8, 32 18 Z" fill="#1d4ed8" />
-        <path d="M58 22 C64 9, 52 8, 48 18 Z" fill="#1d4ed8" />
-        <path d="M36 16 C39 9, 43 9, 44 16 Z" fill="#60a5fa" />
-
-        {/* Main rounded Duolingo-like body */}
-        <rect x="16" y="16" width="48" height="52" rx="24" fill="url(#simbiFeather)" />
-
-        {/* Soft chest patch */}
-        <ellipse cx="40" cy="52" rx="15" ry="13" fill="url(#simbiChest)" />
-
-        {/* Face mask */}
-        <circle cx="30.5" cy="34" r="10.5" fill="#eff6ff" />
-        <circle cx="49.5" cy="34" r="10.5" fill="#eff6ff" />
-
-        {/* Glossy eyes */}
-        <g className="simbi-eyes">
-          <circle cx="30.5" cy="34" r="7.4" fill="#ffffff" />
-          <circle cx="49.5" cy="34" r="7.4" fill="#ffffff" />
-          <circle className="simbi-pupil" cx="31.5" cy="34" r="4.1" fill="#0f172a" />
-          <circle className="simbi-pupil" cx="50.5" cy="34" r="4.1" fill="#0f172a" />
-          <circle cx="33.2" cy="32" r="1.6" fill="#ffffff" />
-          <circle cx="52.2" cy="32" r="1.6" fill="#ffffff" />
-        </g>
-
-        {/* Expressive brows */}
-        <path className="simbi-brow-l" d="M23 24 Q30 20 36 24" stroke="#1e3a8a" strokeWidth="2.8" strokeLinecap="round" />
-        <path className="simbi-brow-r" d="M44 24 Q50 20 57 24" stroke="#1e3a8a" strokeWidth="2.8" strokeLinecap="round" />
-
-        {/* Rosy cheeks */}
-        <ellipse cx="22.5" cy="40.5" rx="3.2" ry="1.8" fill="#fb7185" opacity="0.45" />
-        <ellipse cx="57.5" cy="40.5" rx="3.2" ry="1.8" fill="#fb7185" opacity="0.45" />
-
-        {/* Beak */}
-        <path d="M35.5 38.5 Q40 36 44.5 38.5 L40 45.5 Z" fill="#f59e0b" />
-        <path className="simbi-mouth" d="M37.5 41.5 Q40 44.5 42.5 41.5 Z" fill="#b45309" />
-
-        {/* ChatGPT-style pulsing core badge */}
-        <circle className="simbi-dot" cx="40" cy="54" r="4.2" fill="#245bff" />
+        {resolved === "celebrate" ? (
+          <>
+            <path
+              d="M11.5 19C12.5 16.5 17.5 16.5 18.5 19"
+              stroke="#122600"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+            />
+            <path
+              d="M21.5 19C22.5 16.5 27.5 16.5 28.5 19"
+              stroke="#122600"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+            />
+            <path d="M17 23L20 27.5L23 23H17Z" fill="#FFC800" />
+          </>
+        ) : resolved === "thinking" ? (
+          <>
+            <circle cx="15" cy="19" r="4.5" fill="#FFFFFF" />
+            <circle cx="25" cy="19" r="4.5" fill="#FFFFFF" />
+            <circle
+              className="simbi-pupil"
+              cx="16.5"
+              cy="17.5"
+              r="2.2"
+              fill="#122600"
+            />
+            <circle
+              className="simbi-pupil"
+              cx="26.5"
+              cy="17.5"
+              r="2.2"
+              fill="#122600"
+            />
+            <path d="M17.5 24L20 26L22.5 24H17.5Z" fill="#FFC800" />
+          </>
+        ) : resolved === "encourage" ? (
+          <>
+            <circle cx="15" cy="19.5" r="4.5" fill="#FFFFFF" />
+            <circle cx="25" cy="19.5" r="4.5" fill="#FFFFFF" />
+            <circle cx="15.5" cy="20" r="2.2" fill="#122600" />
+            <circle cx="24.5" cy="20" r="2.2" fill="#122600" />
+            <path
+              d="M18 24.5C19.2 23.5 20.8 23.5 22 24.5"
+              stroke="#3C2800"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
+          </>
+        ) : (
+          <>
+            <circle cx="15" cy="19" r="4.5" fill="#FFFFFF" />
+            <circle cx="25" cy="19" r="4.5" fill="#FFFFFF" />
+            <circle cx="15.5" cy="19" r="2.2" fill="#122600" />
+            <circle cx="24.5" cy="19" r="2.2" fill="#122600" />
+            <path d="M17.5 23.5L20 27L22.5 23.5H17.5Z" fill="#FFC800" />
+          </>
+        )}
       </svg>
     </span>
   );

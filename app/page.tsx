@@ -1,17 +1,16 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  BookOpen,
   BookMarked,
   CalendarDays,
-  MessageCircle,
-  Check,
-  LoaderCircle,
-  Plus,
-  Layers,
   Flame,
-  LayoutDashboard,
+  GraduationCap,
+  Layers,
+  LoaderCircle,
+  MessageCircle,
+  Plus,
   ScanLine,
+  Zap,
 } from "lucide-react";
 import { queue } from "../lib/plan";
 import {
@@ -39,9 +38,16 @@ import { DashboardPanel } from "./dashboard";
 import { AuthPill, type AuthProfile } from "./auth-pill";
 import { SimbiMascot, playSimbiChime } from "./simbi-mascot";
 import { LensScanner } from "./lens-scanner";
+import { LessonRunner } from "./lesson-runner";
 
-const nav = ["Study kit", "Revision", "Book 1", "Ask"];
-const icons = [BookOpen, CalendarDays, BookMarked, MessageCircle];
+const NAV_ITEMS = [
+  { id: 0, label: "Learn", short: "Learn", Icon: GraduationCap },
+  { id: 1, label: "Revision", short: "Revision", Icon: CalendarDays },
+  { id: 4, label: "Import & Lens", short: "Lens", Icon: ScanLine },
+  { id: 3, label: "Tutor", short: "Tutor", Icon: MessageCircle },
+  { id: 2, label: "Book 1", short: "Book 1", Icon: BookMarked },
+];
+
 const baseStorage = "studyfold.v4.1";
 const onboardKey = "studyfold.onboarded.v1";
 
@@ -52,9 +58,9 @@ function kitStorageKey(learnerId: string) {
 }
 
 export default function Home() {
-  const [state, set] = useState("checking"),
-    [problem, report] = useState(""),
-    [working, wait] = useState(false);
+  const [state, set] = useState("checking");
+  const [problem, report] = useState("");
+  const [working, wait] = useState(false);
 
   async function check(passcode?: string) {
     wait(true);
@@ -96,14 +102,18 @@ export default function Home() {
     return <Workspace demoMode={state === "demo"} />;
 
   return (
-    <main>
-      <h1>StudyFold</h1>
+    <main className="gate-main">
+      <div className="gate-brand">
+        <SimbiMascot size={48} variant="tile" />
+        <h1>StudyFold</h1>
+      </div>
       {state === "checking" ? (
-        <p>Checking access…</p>
+        <p className="dash-empty">Checking access…</p>
       ) : (
-        <section className="sheet">
+        <section className="tactile-card gate-card">
           {state === "login" ? (
             <form
+              className="dash-stack-sm"
               onSubmit={(e) => {
                 e.preventDefault();
                 const form = e.currentTarget;
@@ -112,9 +122,10 @@ export default function Home() {
                 void check(value);
               }}
             >
-              <label>
-                Demo passcode{" "}
+              <label className="field-label">
+                <span>Demo passcode</span>
                 <input
+                  className="tactile-input"
                   name="passcode"
                   type="password"
                   required
@@ -122,12 +133,19 @@ export default function Home() {
                   maxLength={128}
                 />
               </label>
-              <button className="primary" disabled={working}>
+              <button
+                className="btn-tactile btn-green"
+                disabled={working}
+              >
                 Unlock demo
               </button>
             </form>
           ) : (
-            <button onClick={() => check()} disabled={working}>
+            <button
+              className="btn-tactile btn-sky"
+              onClick={() => check()}
+              disabled={working}
+            >
               Retry connection
             </button>
           )}
@@ -149,22 +167,22 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
     supabaseConfigured,
   });
   const [accessToken, setAccessToken] = useState<string | null>(null);
-  const [library, setLib] = useState<Study[]>([]),
-    [events, setEvents] = useState<StudyEventRecord[]>([]),
-    [showOnboard, setShowOnboard] = useState(false),
-    [showDash, setShowDash] = useState(true),
-    [sampleMode, setSampleMode] = useState(false),
-    [tab, go] = useState(0),
-    [view, show] = useState("New"),
-    [index, focus] = useState(0),
-    [answer, pick] = useState(""),
-    [busy, wait] = useState(""),
-    [err, error] = useState(""),
-    [warning, warn] = useState("");
+  const [library, setLib] = useState<Study[]>([]);
+  const [events, setEvents] = useState<StudyEventRecord[]>([]);
+  const [showOnboard, setShowOnboard] = useState(false);
+  const [sampleMode, setSampleMode] = useState(false);
+  const [tab, go] = useState(0);
+  const [view, show] = useState("Path");
+  const [index, focus] = useState(0);
+  const [answer, pick] = useState("");
+  const [hearts, setHearts] = useState(5);
+  const [busy, wait] = useState("");
+  const [err, error] = useState("");
+  const [warning, warn] = useState("");
 
-  const s = library[0],
-    items = s?.kit.items,
-    weak = queue(s?.attempts || []);
+  const s = library[0];
+  const items = s?.kit.items;
+  const weak = queue(s?.attempts || []);
 
   useEffect(() => {
     try {
@@ -238,8 +256,6 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
         ),
       );
       setLib(all);
-      if (all.length) show((prev) => (prev === "New" ? "Notes" : prev));
-      else show("New");
     } catch {
       setLib([]);
       warn("Saved data unavailable. You can start a new kit.");
@@ -262,7 +278,7 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
           }
         }
       } catch {
-        // Fall back to local cache if network fails
+        // Fall back to local cache
       }
     }
 
@@ -309,6 +325,34 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
     });
   }, [sampleMode, library, events, profile.mode]);
 
+  // Compute XP & daily goal from actual study events
+  const totalXp = useMemo(() => {
+    const base = events.reduce(
+      (sum, ev) =>
+        sum + (ev.eventType === "quiz_completed" ? (ev.ok === false ? 5 : 25) : 10),
+      0,
+    );
+    return sampleMode ? Math.max(420, base) : base;
+  }, [events, sampleMode]);
+
+  const todayDay = toKolkataDay();
+  const todayXp = useMemo(() => {
+    const base = events
+      .filter((ev) => ev.localDay === todayDay)
+      .reduce(
+        (sum, ev) =>
+          sum + (ev.eventType === "quiz_completed" ? (ev.ok === false ? 5 : 25) : 10),
+        0,
+      );
+    return sampleMode ? Math.max(45, base) : base;
+  }, [events, todayDay, sampleMode]);
+
+  const dailyGoalXp = 60;
+  const dailyGoalPct = Math.min(100, Math.round((todayXp / dailyGoalXp) * 100));
+  const ringCircumference = 163;
+  const ringOffset =
+    ringCircumference - (dailyGoalPct / 100) * ringCircumference;
+
   function dismissOnboarding() {
     setShowOnboard(false);
     try {
@@ -335,15 +379,22 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
   function open(v: string, i = 0) {
     show(v);
     focus(i);
-    go(0);
+    if (v === "New") {
+      go(4);
+    } else {
+      go(0);
+    }
     pick("");
     error("");
-    window.scrollTo(0, 0);
+    if (typeof window !== "undefined") window.scrollTo(0, 0);
   }
 
   function select(study: Study) {
     save([study, ...library.filter((x) => x.id !== study.id)]);
-    open("Notes");
+    show("Path");
+    go(0);
+    pick("");
+    error("");
   }
 
   async function run(msg: string, fn: () => Promise<void>) {
@@ -359,15 +410,16 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
     }
   }
 
-  const item = items?.[index],
-    opts = item ? [...item.wrong] : [];
+  const item = items?.[index];
+  const opts = item ? [...item.wrong] : [];
   if (item) opts.splice((index + item.topic.length) % 3, 0, item.correct);
 
   function grade(value: string) {
-    if (answer) return;
+    if (answer || !item) return;
     pick(value);
     const now = Date.now();
     const ok = value === item.correct;
+    if (!ok) setHearts((h) => Math.max(1, h - 1));
     update({
       attempts: [...s.attempts, { id: index, ok, at: now }],
     });
@@ -382,53 +434,114 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
     });
   }
 
-  const home = tab === 0 && view === "New";
-
   if (showOnboard) {
     return <Onboarding onDismiss={dismissOnboarding} />;
   }
 
+  // Full-stage focused Lesson Runner mode
+  if (tab === 0 && view === "New practice" && s && item) {
+    return (
+      <LessonRunner
+        unitLabel={s.kit.title}
+        index={index}
+        total={items.length}
+        topic={item.topic}
+        question={item.question}
+        options={opts}
+        correct={item.correct}
+        note={item.note}
+        streak={summary.currentStreak}
+        hearts={hearts}
+        answer={answer}
+        onGrade={grade}
+        onNext={() => {
+          if (index + 1 >= items.length) {
+            go(1);
+            show("Path");
+            pick("");
+          } else {
+            focus(index + 1);
+            pick("");
+          }
+        }}
+        onExit={() => {
+          show("Path");
+          pick("");
+        }}
+        onViewRevision={() => {
+          go(1);
+          show("Path");
+          pick("");
+        }}
+      />
+    );
+  }
+
   return (
-    <>
-      <header>
-        <div className="bar">
-          <button className="brand" onClick={() => open("New")}>
-            <SimbiMascot size={32} state={busy ? "thinking" : "idle"} />
-            StudyFold
-          </button>
-          <nav>
-            {nav.map((label, i) => {
-              const Icon = icons[i];
-              return (
-                <button
-                  key={label}
-                  className={tab === i ? "active" : ""}
-                  onClick={() => {
-                    error("");
-                    go(i);
-                    if (i === 0 && s && view === "New") show("Notes");
-                  }}
-                >
-                  <Icon />
-                  {label}
-                  {i === 1 && weak.length > 0 && <b>{weak.length}</b>}
-                </button>
-              );
-            })}
-          </nav>
-          <div className="header-right">
+    <div className="app-shell">
+      {/* MOBILE TOP HEADER BAR */}
+      <header className="mobile-top-bar">
+        <span className="mobile-brand">Simbi</span>
+        <div className="row gap-xs">
+          <span className="pill-streak-mini">
+            <Flame size={13} /> {summary.currentStreak}d
+          </span>
+          <span className="pill-xp-mini">
+            <Zap size={13} /> {totalXp} XP
+          </span>
+        </div>
+      </header>
+
+      <div className="shell-grid">
+        {/* LEFT NAVIGATION RAIL (240px) */}
+        <aside className="left-rail">
+          <div className="left-rail-top">
             <button
               type="button"
-              className={`streak-chip ${summary.studiedToday ? "is-lit" : ""}`}
+              className="rail-brand"
               onClick={() => {
                 go(0);
-                setShowDash((v) => !v);
+                show("Path");
               }}
-              title="Toggle personal dashboard"
             >
-              <Flame size={15} />
-              <span>{summary.currentStreak}d</span>
+              <SimbiMascot
+                size={36}
+                variant="tile"
+                state={busy ? "thinking" : "idle"}
+              />
+              <span>Simbi</span>
             </button>
+
+            <nav aria-label="Main navigation" className="rail-nav">
+              {NAV_ITEMS.map(({ id, label, Icon }) => {
+                const isActive = tab === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`rail-link ${isActive ? "is-active" : ""}`}
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={() => {
+                      error("");
+                      if (id === 3) playSimbiChime("greet");
+                      go(id);
+                      if (id === 0) show("Path");
+                    }}
+                  >
+                    <span className="rail-link-inner">
+                      <Icon size={20} />
+                      <span>{label}</span>
+                    </span>
+                    {id === 1 && weak.length > 0 && (
+                      <span className="nav-due-badge">{weak.length}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          <div className="rail-auth-box">
             <AuthPill
               profile={profile}
               onGoogleLogin={async () => {
@@ -467,145 +580,92 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
                 setSampleMode(false);
               }}
             />
-            <small className="local">
-              <i /> {demoMode ? "Demo session" : "Local workspace"}
-            </small>
+            <p className="rail-env-note">
+              <span className="env-dot" />
+              {demoMode ? "Demo session" : "Local workspace"}
+            </p>
           </div>
-        </div>
-      </header>
-      <main>
-        {warning && <p>{warning}</p>}
+        </aside>
 
-        {tab === 0 && (
-          <div className="dash-toggle-bar">
-            <button
-              type="button"
-              className="primary lens-launch-btn"
-              onClick={() => setLensOpen(true)}
-            >
-              <ScanLine size={16} />
-              Scan and learn
-            </button>
-            <button
-              type="button"
-              className="pill-filter simbi-launch-btn"
-              onClick={() => {
-                playSimbiChime("greet");
-                go(3);
-              }}
-            >
-              <SimbiMascot size={20} state="idle" />
-              Learn with Simbi
-            </button>
-            <button
-              type="button"
-              className={showDash ? "pill-filter active" : "pill-filter"}
-              onClick={() => setShowDash((v) => !v)}
-            >
-              <LayoutDashboard size={15} />
-              {showDash ? "Hide Dashboard" : "Show Dashboard"}
-            </button>
-          </div>
-        )}
+        {/* CENTER PRIMARY STAGE */}
+        <main className="center-stage">
+          {warning && <p className="status-pill is-gold">{warning}</p>}
 
-        {tab === 0 && showDash && (
-          <DashboardPanel
-            summary={summary}
-            sampleMode={sampleMode}
-            onToggleSample={() => setSampleMode((v) => !v)}
-            onStartStudying={() => {
-              setSampleMode(false);
-              open("New");
-            }}
-            onOpenRevision={() => go(1)}
-            onTryWeakTopic={(studyId, itemIndex) => {
-              const target = library.find((x) => x.id === studyId);
-              if (target) {
-                save([target, ...library.filter((x) => x.id !== target.id)]);
-                open("New practice", itemIndex);
-              }
-            }}
-          />
-        )}
+          {/* TAB 0: LEARN (Dashboard & Study Kit Path) */}
+          {tab === 0 && (
+            <div className="dash-stack">
+              {s && (
+                <div className="subview-tabs">
+                  {["Path", "Notes", "Flashcards", "Study plan"].map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      className={`subview-pill ${view === v ? "is-active" : ""}`}
+                      onClick={() => show(v)}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="subview-pill"
+                    onClick={() => go(4)}
+                  >
+                    <Plus size={14} /> New kit
+                  </button>
+                </div>
+              )}
 
-        {home && (
-          <Importer library={library} select={select} run={run} busy={!!busy} />
-        )}
-        {tab < 2 &&
-          !home &&
-          (!s ? (
-            <>
-              <h1>Revision</h1>
-              <p>Build a kit and take a quiz to see what to review next.</p>
-              <button onClick={() => open("New")}>Build a study kit</button>
-            </>
-          ) : (
-            <>
-              <div className="row spread">
-                <small>
-                  {s.kind === "Preloaded demo"
-                    ? s.kind
-                    : "Qwen generated · " +
-                      s.name +
-                      " · " +
-                      s.kind +
-                      " " +
-                      s.pages[0].n +
-                      "–" +
-                      s.pages.at(-1)?.n}
-                </small>
-                <button onClick={() => open("New")}>
-                  <Plus /> New kit
-                </button>
-              </div>
-              <h1>{s.kit.title}</h1>
-              {s.kind === "PDF" &&
-                s.pages.some((p) =>
-                  p.text.includes(
-                    "This handout was written for demo rehearsal.",
-                  ),
-                ) && (
-                  <p>The normal-force question uses a checked answer key.</p>
-                )}
-              {tab === 1 ? (
-                <Revision s={s} update={update} open={open} />
-              ) : (
-                <>
-                  <div className="row tabs">
-                    {["Notes", "Flashcards", "New practice", "Study plan"].map(
-                      (v) => (
-                        <button
-                          key={v}
-                          className={view === v ? "active" : ""}
-                          onClick={() => open(v)}
-                        >
-                          {v}
-                        </button>
-                      ),
-                    )}
+              {view === "Path" && (
+                <DashboardPanel
+                  summary={summary}
+                  activeStudy={s}
+                  sampleMode={sampleMode}
+                  onToggleSample={() => setSampleMode((v) => !v)}
+                  onStartStudying={() => go(4)}
+                  onOpenLesson={(idx) => open("New practice", idx)}
+                  onOpenRevision={() => go(1)}
+                  onTryWeakTopic={(studyId, itemIndex) => {
+                    const target = library.find((x) => x.id === studyId);
+                    if (target) {
+                      save([
+                        target,
+                        ...library.filter((x) => x.id !== target.id),
+                      ]);
+                      open("New practice", itemIndex);
+                    }
+                  }}
+                />
+              )}
+
+              {view === "Notes" && s && (
+                <div className="dash-stack-sm">
+                  <div className="card-head">
+                    <h1>{s.kit.title}</h1>
+                    <button
+                      type="button"
+                      className="btn-tactile btn-sm btn-green"
+                      onClick={() => open("Flashcards")}
+                    >
+                      <Layers size={14} /> Flashcards
+                    </button>
                   </div>
-                  {view === "Notes" && (
-                    <section className="sheet">
-                      {items.map((it, i) => (
-                        <article key={i}>
+                  <section className="tactile-card dash-stack-sm">
+                    {items.map((it, i) => (
+                      <article key={i} className="note-row">
+                        <div className="card-head">
                           <h3>{it.topic}</h3>
-                          <p>{it.note}</p>
-                          <small>
+                          <span className="mono-pill">
                             {s.kind === "Excerpt"
                               ? "Excerpt 1"
-                              : "PDF page " + it.page}
-                          </small>
-                        </article>
-                      ))}
-                      <button
-                        className="primary"
-                        onClick={() => open("Flashcards")}
-                      >
-                        <Layers /> Study flashcards
-                      </button>
-                    </section>
-                  )}
-                  {view === "Notes" && s.kind === "PDF" && (
+                              : `PDF p. ${it.page}`}
+                          </span>
+                        </div>
+                        <p className="ocr-excerpt">{it.note}</p>
+                      </article>
+                    ))}
+                  </section>
+                  {s.kind === "PDF" && (
                     <Exercise
                       key={s.id}
                       study={s}
@@ -613,121 +673,224 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
                       flip={() => open("Flashcards")}
                     />
                   )}
-                  {view === "Flashcards" && (
-                    <Cards
-                      key={index}
-                      start={index}
-                      cards={items}
-                      onReview={(cardIdx, cardObj) => {
-                        const now = Date.now();
-                        void recordStudyEvent({
-                          eventId: `card:${s.id}:${cardIdx}:${toKolkataDay(now)}`,
-                          eventType: "flashcard_reviewed",
-                          subject: s.kit.title,
-                          chapter: s.kind,
-                          itemRef: cardObj.front,
-                          occurredAt: now,
-                        });
-                      }}
-                    />
-                  )}
-                  {view === "New practice" && (
-                    <section className="sheet">
-                      <small>
-                        Question {index + 1} of 4 · {item.topic}
-                      </small>
-                      <h2>{item.question}</h2>
-                      {opts.map((o) => (
-                        <button
-                          key={o}
-                          disabled={!!answer}
-                          className={
-                            "option " +
-                            (answer && o === item.correct
-                              ? "good"
-                              : answer === o
-                                ? "bad"
-                                : "")
-                          }
-                          onClick={() => grade(o)}
-                        >
-                          {o}
-                          {answer && o === item.correct && <Check />}
-                        </button>
-                      ))}
-                      {answer && (
-                        <div role="status">
-                          <h3>
-                            {answer === item.correct
-                              ? "Correct"
-                              : item.topic + " moved to Next Review"}
-                          </h3>
-                          <p>{item.note}</p>
-                          <div className="row">
-                            <button onClick={() => go(1)}>View revision</button>
-                            <button
-                              className="primary"
-                              onClick={() =>
-                                index === 3 ? go(1) : open(view, index + 1)
-                              }
-                            >
-                              {index === 3 ? "Finish" : "Next question"}
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </section>
-                  )}
-                  {view === "Study plan" && (
-                    <section className="sheet">
-                      {items.map((it, i) => (
-                        <article key={i}>
-                          <h3>{it.topic}</h3>
-                          <p>{it.review}</p>
-                        </article>
-                      ))}
-                      <button className="primary" onClick={() => go(1)}>
-                        Make a study plan
-                      </button>
-                    </section>
-                  )}
-                </>
+                </div>
               )}
-            </>
-          ))}
-        {tab >= 2 && (
-          <Tutor
-            key={tab}
-            book={tab === 2}
-            run={run}
-            study={s}
-            busy={!!busy}
-            initialQuestion={tab === 3 ? scannedQuestion : undefined}
-            onOpenLens={() => setLensOpen(true)}
-          />
-        )}
-        <LensScanner
-          open={lensOpen}
-          busy={!!busy}
-          onClose={() => setLensOpen(false)}
-          run={run}
-          onScanned={(text) => {
-            setScannedQuestion(text);
-            go(3);
-          }}
-        />
-        {busy && (
-          <p className="status" role="status">
-            <LoaderCircle />
-            {busy}
-          </p>
-        )}
-        {err && (
-          <div className="error" role="alert">
-            {err}
+
+              {view === "Flashcards" && s && (
+                <Cards
+                  key={index}
+                  start={index}
+                  cards={items}
+                  onReview={(cardIdx, cardObj) => {
+                    const now = Date.now();
+                    void recordStudyEvent({
+                      eventId: `card:${s.id}:${cardIdx}:${toKolkataDay(now)}`,
+                      eventType: "flashcard_reviewed",
+                      subject: s.kit.title,
+                      chapter: s.kind,
+                      itemRef: cardObj.front,
+                      occurredAt: now,
+                    });
+                  }}
+                />
+              )}
+
+              {view === "Study plan" && s && (
+                <section className="tactile-card dash-stack-sm">
+                  {items.map((it, i) => (
+                    <article key={i} className="note-row">
+                      <h3>{it.topic}</h3>
+                      <p className="ocr-excerpt">{it.review}</p>
+                    </article>
+                  ))}
+                  <button
+                    type="button"
+                    className="btn-tactile btn-sky"
+                    onClick={() => go(1)}
+                  >
+                    Make a study plan
+                  </button>
+                </section>
+              )}
+            </div>
+          )}
+
+          {/* TAB 1: REVISION */}
+          {tab === 1 &&
+            (s ? (
+              <Revision s={s} update={update} open={open} />
+            ) : (
+              <section className="tactile-card dash-stack-sm">
+                <h1>Revision Hub</h1>
+                <p className="dash-empty">
+                  Build a study kit or open the Forces demo chapter to track
+                  mistakes and schedule spaced revision.
+                </p>
+                <button
+                  type="button"
+                  className="btn-tactile btn-green"
+                  onClick={() => go(4)}
+                >
+                  Open Import &amp; Lens
+                </button>
+              </section>
+            ))}
+
+          {/* TAB 4: IMPORTER & LENS */}
+          {tab === 4 && (
+            <Importer
+              library={library}
+              select={select}
+              run={run}
+              busy={!!busy}
+              onOpenLens={() => setLensOpen(true)}
+            />
+          )}
+
+          {/* TAB 2 (Book 1) & TAB 3 (Ask Simbi Tutor) */}
+          {(tab === 2 || tab === 3) && (
+            <Tutor
+              key={tab}
+              book={tab === 2}
+              run={run}
+              study={s}
+              busy={!!busy}
+              initialQuestion={tab === 3 ? scannedQuestion : undefined}
+              onOpenLens={() => setLensOpen(true)}
+            />
+          )}
+
+          {busy && (
+            <p className="status-banner" role="status">
+              <LoaderCircle size={18} className="spin" />
+              {busy}
+            </p>
+          )}
+          {err && (
+            <div className="error-banner" role="alert">
+              {err}
+            </div>
+          )}
+        </main>
+
+        {/* RIGHT STICKY HUD RAIL (340px) */}
+        <aside className="right-rail">
+          <div className="hud-stats-grid">
+            <div className="hud-stat is-streak">
+              <Flame size={17} />
+              <span className="tabular">{summary.currentStreak}d streak</span>
+            </div>
+            <div className="hud-stat is-xp">
+              <Zap size={17} className="icon-gold" />
+              <span className="tabular">{totalXp} XP</span>
+            </div>
           </div>
-        )}
-      </main>
-    </>
+
+          {/* Daily XP Goal Ring */}
+          <section className="tactile-card goal-card">
+            <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
+              <circle
+                cx="32"
+                cy="32"
+                r="26"
+                stroke="#E5E5E5"
+                strokeWidth="6"
+                fill="none"
+              />
+              <circle
+                cx="32"
+                cy="32"
+                r="26"
+                stroke="#58CC02"
+                strokeWidth="6"
+                fill="none"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringOffset}
+                strokeLinecap="round"
+                transform="rotate(-90 32 32)"
+              />
+              <text
+                x="32"
+                y="37"
+                textAnchor="middle"
+                fontFamily="Nunito, sans-serif"
+                fontWeight="800"
+                fontSize="13"
+                fill="#3C3C3C"
+              >
+                {dailyGoalPct}%
+              </text>
+            </svg>
+            <div>
+              <h2>Daily XP Goal</h2>
+              <p className="dash-empty tabular">
+                {todayXp} / {dailyGoalXp} XP today
+              </p>
+              <span className="status-pill is-sky">
+                {demoMode ? "Demo" : "Free Plan · Local"}
+              </span>
+            </div>
+          </section>
+
+          {/* Jump Back In */}
+          <section className="tactile-card dash-stack-sm">
+            <h2>Jump Back In</h2>
+            <p className="dash-empty">
+              {s
+                ? `${s.kit.title} · ${items.length} questions ready`
+                : "Import a PDF or open the Forces & Motion demo kit."}
+            </p>
+            <button
+              type="button"
+              className="btn-tactile btn-green btn-full"
+              onClick={() => (s ? open("New practice", 0) : go(4))}
+            >
+              {s ? "Start Lesson" : "Open Demo Kit"}
+            </button>
+            <button
+              type="button"
+              className="btn-tactile btn-sky btn-full"
+              onClick={() => setLensOpen(true)}
+            >
+              <ScanLine size={16} />
+              <span>Scan with Lens</span>
+            </button>
+          </section>
+        </aside>
+      </div>
+
+      {/* MOBILE FIXED BOTTOM NAV */}
+      <nav aria-label="Mobile navigation" className="mobile-bottom-nav">
+        {NAV_ITEMS.map(({ id, short, Icon }) => {
+          const isActive = tab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              className={`mobile-nav-btn ${isActive ? "is-active" : ""}`}
+              onClick={() => {
+                error("");
+                go(id);
+                if (id === 0) show("Path");
+              }}
+            >
+              <Icon size={20} />
+              <span>{short}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      <LensScanner
+        open={lensOpen}
+        busy={!!busy}
+        onClose={() => setLensOpen(false)}
+        run={run}
+        onScanned={(text) => {
+          setScannedQuestion(text);
+          go(3);
+        }}
+      />
+    </div>
   );
 }

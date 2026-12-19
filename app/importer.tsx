@@ -1,25 +1,39 @@
+"use client";
 import { useState } from "react";
-import { Upload, FileText, ArrowRight, Plus, NotebookPen } from "lucide-react";
+import {
+  ArrowRight,
+  Camera,
+  FileText,
+  NotebookPen,
+  ScanLine,
+  Upload,
+} from "lucide-react";
 import { demo, type Kit, type Page } from "../lib/domain";
-import { api, Plane, type Runner, type Study } from "./ui";
+import { api, type Runner, type Study } from "./ui";
+
 export function Importer({
   library,
   select,
   run,
   busy,
+  onOpenLens,
 }: {
   library: Study[];
   select: (s: Study) => void;
   run: Runner;
   busy: boolean;
+  onOpenLens?: () => void;
 }) {
-  const [source, preview] = useState<Page[]>([]),
-    [name, title] = useState(""),
-    [paste, edit] = useState(false),
-    [draft, type] = useState(""),
-    [from, first] = useState(1),
-    [to, last] = useState(1);
+  const [source, preview] = useState<Page[]>([]);
+  const [name, title] = useState("");
+  const [paste, edit] = useState(false);
+  const [draft, type] = useState("");
+  const [from, first] = useState(1);
+  const [to, last] = useState(1);
+
   const empty = { minutes: 10, exam: "", attempts: [], done: [], again: [] };
+  const activeStep = source.length || draft.length >= 80 ? 2 : 1;
+
   function backup() {
     select(
       library.find((x) => x.id === "demo") || {
@@ -32,6 +46,7 @@ export function Importer({
       },
     );
   }
+
   function upload(f?: File) {
     if (!f || busy) return;
     run("Reading PDF…", async () => {
@@ -49,10 +64,12 @@ export function Importer({
       edit(false);
     });
   }
+
   const selected = paste
     ? [{ n: 1, text: draft.trim() }]
     : source.filter((p) => p.n >= from && p.n <= to);
   const count = selected.reduce((n, p) => n + p.text.length, 0);
+
   function create() {
     run(
       "Qwen is building your study kit. This can take a few minutes…",
@@ -94,40 +111,90 @@ export function Importer({
       },
     );
   }
+
   return (
-    <>
-      <section className="intro">
-        <div>
-          <h1>Build a study kit</h1>
-          <p>
-            Turn a chapter into notes, flashcards, a quiz and a revision plan.
+    <div className="dash-stack">
+      {/* Sky Blue Lens Banner */}
+      <section className="unit-banner is-sky">
+        <div className="unit-banner-copy">
+          <p className="unit-kicker">Importer &amp; Lens Scanner</p>
+          <h1>Turn Pages into Flashcards</h1>
+          <p className="unit-sub">
+            Scan a textbook photo or upload a PDF in 3 quick steps
           </p>
         </div>
-        <Plane />
+        <ScanLine size={36} />
       </section>
-      <section className="sheet">
-        <div className="row tabs">
+
+      {/* 3-Step Wizard Bar */}
+      <div className="wizard-tabs">
+        <button
+          type="button"
+          className={`wizard-tab ${activeStep === 1 ? "is-active" : ""}`}
+          onClick={() => edit(false)}
+        >
+          1. Upload / Scan
+        </button>
+        <button
+          type="button"
+          className={`wizard-tab ${activeStep === 2 ? "is-active" : ""}`}
+        >
+          2. Review Pages
+        </button>
+        <button
+          type="button"
+          className="wizard-tab"
+          onClick={backup}
+        >
+          3. 1-Min Warm-up
+        </button>
+      </div>
+
+      {/* Upload / Paste Card */}
+      <section className="tactile-card dash-stack-sm">
+        <div className="card-head">
+          <h2>Camera &amp; Document Frame</h2>
+          <span className="status-pill is-sky">PDF · Text · Lens</span>
+        </div>
+
+        <div className="mode-toggle-row">
           <button
-            className={!paste ? "active" : ""}
+            type="button"
+            className={`btn-tactile btn-sm ${!paste ? "btn-sky" : "btn-surface"}`}
             onClick={() => edit(false)}
           >
-            <Upload /> Upload PDF
+            <Upload size={15} /> Upload PDF
           </button>
-          <button className={paste ? "active" : ""} onClick={() => edit(true)}>
-            <FileText /> Paste text
+          <button
+            type="button"
+            className={`btn-tactile btn-sm ${paste ? "btn-sky" : "btn-surface"}`}
+            onClick={() => edit(true)}
+          >
+            <FileText size={15} /> Paste text
           </button>
+          {onOpenLens && (
+            <button
+              type="button"
+              className="btn-tactile btn-sm btn-green"
+              onClick={onOpenLens}
+            >
+              <Camera size={15} /> Simbi Lens
+            </button>
+          )}
         </div>
+
         {paste ? (
           <textarea
             autoFocus
-            rows={8}
-            placeholder="Paste a chapter or a short excerpt here…"
+            rows={7}
+            className="tactile-textarea"
+            placeholder="Paste a chapter or a short excerpt here (80–7,000 characters)…"
             value={draft}
             onChange={(e) => type(e.target.value)}
           />
         ) : !source.length ? (
           <label
-            className="drop"
+            className="drop-frame"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
@@ -139,85 +206,115 @@ export function Importer({
               accept="application/pdf"
               onChange={(e) => upload(e.target.files?.[0])}
             />
-            <div className="file">
-              <FileText size={34} />
-              <Plus size={16} />
+            <div className="drop-icon-circle">
+              <FileText size={28} />
             </div>
             <strong>Drop your PDF here</strong>
-            <small>Text-based PDF up to 10 MB</small>
-            <span className="primary">
-              Choose PDF <ArrowRight />
+            <small>Text-based PDF up to 10 MB · extracts notes, flashcards &amp; quiz</small>
+            <span className="btn-tactile btn-green">
+              Choose PDF <ArrowRight size={15} />
             </span>
           </label>
         ) : (
-          <>
-            <div className="row spread">
+          <div className="dash-stack-sm">
+            <div className="card-head">
               <strong>{name}</strong>
-              <button onClick={() => preview([])}>Change file</button>
+              <button
+                type="button"
+                className="btn-tactile btn-sm btn-surface"
+                onClick={() => preview([])}
+              >
+                Change file
+              </button>
             </div>
-            <p>
-              Check the chapter title and edition. Select PDF viewer pages 1–
-              {source.length}, excluding contents and the next chapter.
+            <p className="dash-empty">
+              Select PDF viewer pages 1–{source.length}, excluding contents and the next chapter.
             </p>
-            <div className="row">
-              <label>
-                From{" "}
+            <div className="plan-inputs">
+              <label className="field-label">
+                <span>From page</span>
                 <input
                   type="number"
+                  className="tactile-input"
                   value={from}
                   onChange={(e) => first(+e.target.value)}
                 />
               </label>
-              <label>
-                Through{" "}
+              <label className="field-label">
+                <span>Through page</span>
                 <input
                   type="number"
+                  className="tactile-input"
                   value={to}
                   onChange={(e) => last(+e.target.value)}
                 />
               </label>
             </div>
-            <div className="preview">
+            <div className="preview-box">
               {selected.map((p) => (
                 <p key={p.n}>
-                  <b>Page {p.n}</b>{" "}
+                  <span className="mono-pill">Page {p.n}</span>{" "}
                   {p.text || "No text available. Paste this page instead."}
                 </p>
               ))}
             </div>
-          </>
+          </div>
         )}
+
         {(paste || source.length > 0) && (
-          <div className="row spread">
-            <small>{count} / 7,000 characters</small>
-            <button className="primary" disabled={busy} onClick={create}>
-              Build study kit <ArrowRight />
+          <div className="card-head">
+            <small className="kicker-mono tabular">{count} / 7,000 characters</small>
+            <button
+              type="button"
+              className="btn-tactile btn-green"
+              disabled={busy}
+              onClick={create}
+            >
+              Build study kit <ArrowRight size={15} />
             </button>
           </div>
         )}
       </section>
-      <section className="sample row">
-        <span className="icon">
-          <NotebookPen />
+
+      {/* Preloaded Demo Chapter Card */}
+      <section className="tactile-card demo-row">
+        <span className="demo-icon-wrap">
+          <NotebookPen size={22} />
         </span>
-        <div>
+        <div className="demo-copy">
           <strong>Forces and Motion</strong>
-          <small>Preloaded demo · 4 questions</small>
+          <small>Preloaded demo · 4 quiz questions &amp; flashcards</small>
         </div>
-        <button disabled={busy} onClick={backup}>
-          Open demo chapter <ArrowRight />
+        <button
+          type="button"
+          className="btn-tactile btn-sm btn-surface"
+          disabled={busy}
+          onClick={backup}
+        >
+          Open demo <ArrowRight size={14} />
         </button>
       </section>
+
+      {/* Saved Kits */}
       {library.length > 0 && (
-        <>
-          <h2>Saved kits</h2>
-          {library.map((k) => (
-            <button key={k.id} disabled={busy} onClick={() => select(k)}>
-              {k.kit.title} · {k.kind}
-            </button>
-          ))}
-        </>
+        <section className="dash-stack-xs">
+          <h3 className="plan-group-title">Saved kits</h3>
+          <div className="dash-stack-xs">
+            {library.map((k) => (
+              <button
+                key={k.id}
+                type="button"
+                disabled={busy}
+                className="saved-kit-row"
+                onClick={() => select(k)}
+              >
+                <strong>{k.kit.title}</strong>
+                <span className="status-pill is-sky">{k.kind}</span>
+              </button>
+            ))}
+          </div>
+        </section>
       )}
-    </>
+    </div>
   );
 }

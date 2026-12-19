@@ -29,27 +29,34 @@ create table if not exists public.study_days (
 alter table public.study_events enable row level security;
 alter table public.study_days enable row level security;
 
+grant select, insert on public.study_events to authenticated;
+grant select, insert on public.study_days to authenticated;
+
 -- Owner-only policies: identity derived exclusively from auth.uid()
 drop policy if exists "study_events_select_own" on public.study_events;
 create policy "study_events_select_own"
   on public.study_events
   for select
-  using (auth.uid() = learner_id);
+  to authenticated
+  using ((select auth.uid()) = learner_id);
 
 drop policy if exists "study_events_insert_own" on public.study_events;
 create policy "study_events_insert_own"
   on public.study_events
   for insert
-  with check (auth.uid() = learner_id);
+  to authenticated
+  with check ((select auth.uid()) = learner_id);
 
 drop policy if exists "study_days_select_own" on public.study_days;
 create policy "study_days_select_own"
   on public.study_days
   for select
-  using (auth.uid() = learner_id);
+  to authenticated
+  using ((select auth.uid()) = learner_id);
 
 drop policy if exists "study_days_insert_own" on public.study_days;
 create policy "study_days_insert_own"
   on public.study_days
   for insert
-  with check (auth.uid() = learner_id);
+  to authenticated
+  with check ((select auth.uid()) = learner_id);

@@ -67,9 +67,18 @@ export async function api<T>(data: object, action = "local"): Promise<T> {
   }
   return result;
 }
-export function Cards({ cards, start = 0 }: { cards: Card[]; start?: number }) {
+export function Cards({
+  cards,
+  start = 0,
+  onReview,
+}: {
+  cards: Card[];
+  start?: number;
+  onReview?: (index: number, card: Card) => void;
+}) {
   const [i, set] = useState(start),
-    [back, flip] = useState(false);
+    [back, flip] = useState(false),
+    [reviewed, markReviewed] = useState<Record<number, boolean>>({});
   function move(n: number) {
     set((i + n + cards.length) % cards.length);
     flip(false);
@@ -89,6 +98,18 @@ export function Cards({ cards, start = 0 }: { cards: Card[]; start?: number }) {
         <button onClick={() => move(-1)}>
           <ArrowLeft /> Previous
         </button>
+        {onReview && (
+          <button
+            className={reviewed[i] ? "active" : "primary"}
+            disabled={!!reviewed[i]}
+            onClick={() => {
+              markReviewed((prev) => ({ ...prev, [i]: true }));
+              onReview(i, cards[i]);
+            }}
+          >
+            {reviewed[i] ? "Reviewed ✓" : "Mark reviewed"}
+          </button>
+        )}
         <button onClick={() => move(1)}>
           Next <ArrowRight />
         </button>

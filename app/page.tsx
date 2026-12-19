@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
   BookMarked,
@@ -9,20 +9,51 @@ import {
   LoaderCircle,
   Plus,
   Layers,
+  Flame,
+  LayoutDashboard,
+  Sparkles,
 } from "lucide-react";
 import { queue } from "../lib/plan";
+import {
+  buildDashboardSummary,
+  createSampleSevenDayPreviewSummary,
+  listLocalStudyEvents,
+  recordLocalStudyEvent,
+} from "../lib/dashboard";
+import {
+  toKolkataDay,
+  type StudyEventInput,
+  type StudyEventRecord,
+} from "../lib/streak";
+import {
+  getSupabaseBrowserClient,
+  isSupabaseConfigured,
+} from "../lib/supabase";
 import { api, ApiError, Cards, saved, type Study } from "./ui";
 import { Tutor } from "./tutor";
 import { Importer } from "./importer";
 import { Exercise } from "./exercise";
 import { Revision } from "./revision";
+import { Onboarding } from "./onboarding";
+import { DashboardPanel } from "./dashboard";
+import { AuthPill, type AuthProfile } from "./auth-pill";
+
 const nav = ["Study kit", "Revision", "Book 1", "Ask"];
 const icons = [BookOpen, CalendarDays, BookMarked, MessageCircle];
-const storage = "studyfold.v4.1";
+const baseStorage = "studyfold.v4.1";
+const onboardKey = "studyfold.onboarded.v1";
+
+function kitStorageKey(learnerId: string) {
+  return learnerId === "local-default"
+    ? baseStorage
+    : `${baseStorage}.${encodeURIComponent(learnerId)}`;
+}
+
 export default function Home() {
   const [state, set] = useState("checking"),
     [problem, report] = useState(""),
     [working, wait] = useState(false);
+
   async function check(passcode?: string) {
     wait(true);
     report("");
@@ -48,6 +79,7 @@ export default function Home() {
       wait(false);
     }
   }
+
   useEffect(() => {
     const expire = () => {
       set("login");
@@ -57,13 +89,15 @@ export default function Home() {
     void check();
     return () => window.removeEventListener("studyfold-login", expire);
   }, []);
+
   if (state === "local" || state === "demo")
     return <Workspace demoMode={state === "demo"} />;
+
   return (
     <main>
       <h1>StudyFold</h1>
       {state === "checking" ? (
-        <p>Checking access�</p>
+        <p>Checking access…</p>
       ) : (
         <section className="sheet">
           {state === "login" ? (
@@ -101,8 +135,21 @@ export default function Home() {
     </main>
   );
 }
+
 function Workspace({ demoMode }: { demoMode: boolean }) {
+  const supabaseConfigured = isSupabaseConfigured();
+  const [profile, setProfile] = useState<AuthProfile>({
+    learnerId: "local-default",
+    displayName: "Local Student",
+    mode: "local",
+    supabaseConfigured,
+  });
+  const [accessToken, setAccessToken] = useState<string | null>(null);
   const [library, setLib] = useState<Study[]>([]),
+    [events, setEvents] = useState<StudyEventRecord[]>([]),
+    [showOnboard, setShowOnboard] = useState(false),
+    [showDash, setShowDash] = useState(true),
+    [sampleMode, setSampleMode] = useState(false),
     [tab, go] = useState(0),
     [view, show] = useState("New"),
     [index, focus] = useState(0),
@@ -110,31 +157,177 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
     [busy, wait] = useState(""),
     [err, error] = useState(""),
     [warning, warn] = useState("");
+
   const s = library[0],
     items = s?.kit.items,
     weak = queue(s?.attempts || []);
+
   useEffect(() => {
     try {
-      const all = saved.parse(
-        JSON.parse(localStorage.getItem(storage) || "[]"),
-      );
-      setLib(all);
-      if (all.length) show("Notes");
+      if (!localStorage.getItem(onboardKey)) setShowOnboard(true);
     } catch {
-      warn("Saved data unavailable. You can start a new kit.");
+      setShowOnboard(false);
     }
   }, []);
+
+  useEffect(() => {
+    const sb = getSupabaseBrowserClient();
+    if (!sb) return;
+    let active = true;
+
+    sb.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      const sess = data.session;
+      if (sess?.user) {
+        setAccessToken(sess.access_token);
+        setProfile({
+          learnerId: sess.user.id,
+          displayName:
+            sess.user.user_metadata?.full_name ||
+            sess.user.email?.split("@")[0] ||
+            "Learner",
+          email: sess.user.email,
+          avatarUrl: sess.user.user_metadata?.avatar_url,
+          mode: "supabase",
+          supabaseConfigured: true,
+        });
+      }
+    });
+
+    const { data: sub } = sb.auth.onAuthStateChange((_event, sess) => {
+      if (!active) return;
+      if (sess?.user) {
+        setAccessToken(sess.access_token);
+        setProfile({
+          learnerId: sess.user.id,
+          displayName:
+            sess.user.user_metadata?.full_name ||
+            sess.user.email?.split("@")[0] ||
+            "Learner",
+          email: sess.user.email,
+          avatarUrl: sess.user.user_metadata?.avatar_url,
+          mode: "supabase",
+          supabaseConfigured: true,
+        });
+      } else {
+        setAccessToken(null);
+        setProfile({
+          learnerId: "local-default",
+          displayName: "Local Student",
+          mode: "local",
+          supabaseConfigured: true,
+        });
+      }
+    });
+
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  const loadDashboardData = useCallback(async () => {
+    try {
+      const all = saved.parse(
+        JSON.parse(
+          localStorage.getItem(kitStorageKey(profile.learnerId)) || "[]",
+        ),
+      );
+      setLib(all);
+      if (all.length) show((prev) => (prev === "New" ? "Notes" : prev));
+      else show("New");
+    } catch {
+      setLib([]);
+      warn("Saved data unavailable. You can start a new kit.");
+    }
+
+    if (profile.mode === "supabase" && accessToken) {
+      try {
+        const res = await fetch("/api/study", {
+          method: "GET",
+          headers: {
+            "x-studyfold": "local",
+            Authorization: `Bearer ${accessToken}`,
+          },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.events)) {
+            setEvents(data.events);
+            return;
+          }
+        }
+      } catch {
+        // Fall back to local cache if network fails
+      }
+    }
+
+    setEvents(listLocalStudyEvents(profile.learnerId));
+  }, [profile.learnerId, profile.mode, accessToken]);
+
+  useEffect(() => {
+    void loadDashboardData();
+  }, [loadDashboardData]);
+
+  const recordStudyEvent = useCallback(
+    async (input: StudyEventInput) => {
+      const res = recordLocalStudyEvent(profile.learnerId, input);
+      setEvents(res.events);
+
+      if (profile.mode === "supabase" && accessToken) {
+        try {
+          const resp = await fetch("/api/study", {
+            method: "POST",
+            headers: {
+              "x-studyfold": "local",
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${accessToken}`,
+            },
+            body: JSON.stringify(input),
+          });
+          if (resp.ok) {
+            void loadDashboardData();
+          }
+        } catch {
+          // Local copy already saved
+        }
+      }
+    },
+    [profile.learnerId, profile.mode, accessToken, loadDashboardData],
+  );
+
+  const summary = useMemo(() => {
+    if (sampleMode) return createSampleSevenDayPreviewSummary();
+    return buildDashboardSummary({
+      studies: library,
+      events,
+      storageMode: profile.mode,
+    });
+  }, [sampleMode, library, events, profile.mode]);
+
+  function dismissOnboarding() {
+    setShowOnboard(false);
+    try {
+      localStorage.setItem(onboardKey, "1");
+    } catch {}
+  }
+
   function save(all: Study[]) {
     setLib(all);
     try {
-      localStorage.setItem(storage, JSON.stringify(all));
+      localStorage.setItem(
+        kitStorageKey(profile.learnerId),
+        JSON.stringify(all),
+      );
     } catch {
       warn("Storage unavailable. Changes will last only until refresh.");
     }
   }
+
   function update(change: Partial<Study>) {
     save([{ ...s, ...change }, ...library.slice(1)]);
   }
+
   function open(v: string, i = 0) {
     show(v);
     focus(i);
@@ -143,10 +336,12 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
     error("");
     window.scrollTo(0, 0);
   }
+
   function select(study: Study) {
     save([study, ...library.filter((x) => x.id !== study.id)]);
     open("Notes");
   }
+
   async function run(msg: string, fn: () => Promise<void>) {
     if (busy) return;
     wait(msg);
@@ -159,20 +354,32 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
       wait("");
     }
   }
+
   const item = items?.[index],
     opts = item ? [...item.wrong] : [];
   if (item) opts.splice((index + item.topic.length) % 3, 0, item.correct);
+
   function grade(value: string) {
     if (answer) return;
     pick(value);
+    const now = Date.now();
+    const ok = value === item.correct;
     update({
-      attempts: [
-        ...s.attempts,
-        { id: index, ok: value === item.correct, at: Date.now() },
-      ],
+      attempts: [...s.attempts, { id: index, ok, at: now }],
+    });
+    void recordStudyEvent({
+      eventId: `quiz:${s.id}:${index}:${now}`,
+      eventType: "quiz_completed",
+      subject: s.kit.title,
+      chapter: s.kind,
+      itemRef: item.topic,
+      ok,
+      occurredAt: now,
     });
   }
+
   const home = tab === 0 && view === "New";
+
   return (
     <>
       <header>
@@ -203,13 +410,103 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
               );
             })}
           </nav>
-          <small className="local">
-            <i /> {demoMode ? "Demo session" : "Local workspace"}
-          </small>
+          <div className="header-right">
+            <button
+              type="button"
+              className={`streak-chip ${summary.studiedToday ? "is-lit" : ""}`}
+              onClick={() => {
+                go(0);
+                setShowDash((v) => !v);
+              }}
+              title="Toggle personal dashboard"
+            >
+              <Flame size={15} />
+              <span>{summary.currentStreak}d</span>
+            </button>
+            <button
+              type="button"
+              className="tour-chip"
+              onClick={() => setShowOnboard((v) => !v)}
+              title="Welcome tour"
+            >
+              <Sparkles size={14} />
+              <span>Tour</span>
+            </button>
+            <AuthPill
+              profile={profile}
+              onGoogleLogin={async () => {
+                const sb = getSupabaseBrowserClient();
+                if (!sb) throw Error("Supabase is not configured.");
+                const { error: authErr } = await sb.auth.signInWithOAuth({
+                  provider: "google",
+                  options: { redirectTo: window.location.origin },
+                });
+                if (authErr) throw Error(authErr.message);
+              }}
+              onSignOut={async () => {
+                const sb = getSupabaseBrowserClient();
+                if (sb) await sb.auth.signOut();
+              }}
+              onSwitchLocalProfile={(name) => {
+                const slug =
+                  name.toLowerCase() === "local student"
+                    ? "local-default"
+                    : name
+                        .toLowerCase()
+                        .replace(/[^a-z0-9]+/g, "-")
+                        .replace(/^-|-$/g, "") || "local-default";
+                setProfile({
+                  learnerId: slug,
+                  displayName: name,
+                  mode: "local",
+                  supabaseConfigured,
+                });
+                setSampleMode(false);
+              }}
+            />
+            <small className="local">
+              <i /> {demoMode ? "Demo session" : "Local workspace"}
+            </small>
+          </div>
         </div>
       </header>
       <main>
         {warning && <p>{warning}</p>}
+        {showOnboard && <Onboarding onDismiss={dismissOnboarding} />}
+
+        {tab === 0 && (
+          <div className="dash-toggle-bar">
+            <button
+              type="button"
+              className={showDash ? "pill-filter active" : "pill-filter"}
+              onClick={() => setShowDash((v) => !v)}
+            >
+              <LayoutDashboard size={15} />
+              {showDash ? "Hide Dashboard" : "Show Dashboard"}
+            </button>
+          </div>
+        )}
+
+        {tab === 0 && showDash && (
+          <DashboardPanel
+            summary={summary}
+            sampleMode={sampleMode}
+            onToggleSample={() => setSampleMode((v) => !v)}
+            onStartStudying={() => {
+              setSampleMode(false);
+              open("New");
+            }}
+            onOpenRevision={() => go(1)}
+            onTryWeakTopic={(studyId, itemIndex) => {
+              const target = library.find((x) => x.id === studyId);
+              if (target) {
+                save([target, ...library.filter((x) => x.id !== target.id)]);
+                open("New practice", itemIndex);
+              }
+            }}
+          />
+        )}
+
         {home && (
           <Importer library={library} select={select} run={run} busy={!!busy} />
         )}
@@ -296,7 +593,22 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
                     />
                   )}
                   {view === "Flashcards" && (
-                    <Cards key={index} start={index} cards={items} />
+                    <Cards
+                      key={index}
+                      start={index}
+                      cards={items}
+                      onReview={(cardIdx, cardObj) => {
+                        const now = Date.now();
+                        void recordStudyEvent({
+                          eventId: `card:${s.id}:${cardIdx}:${toKolkataDay(now)}`,
+                          eventType: "flashcard_reviewed",
+                          subject: s.kit.title,
+                          chapter: s.kind,
+                          itemRef: cardObj.front,
+                          occurredAt: now,
+                        });
+                      }}
+                    />
                   )}
                   {view === "New practice" && (
                     <section className="sheet">

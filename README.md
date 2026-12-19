@@ -94,3 +94,13 @@ A seven-request sequence was replayed through the local app API before and after
 The last four warm requests had a median of 8.67 s before and 4.92 s after. The repeated programming question benefited from Ollama prompt reuse. The programming and snake examples used checked Study hints after inference. The other three warm topics showed model output. Each ordinary request made one model call in this run. Shorter prompts and responses reduced CPU time. Hints request a 15-minute keep-alive, use think false and cap output at 48 tokens, or 72 with a source. One matching excerpt is sent when available.
 
 Additional selected-source checks passed for a reptile excerpt, a forces excerpt and an HTML link in Book 1. Explain, Direct and the original HTML exercise still worked. The Book answer took about 28 seconds. These timings were measured locally. No phone or public network test was performed.
+
+
+## Personal Dashboard, Streaks, and Optional Supabase Google Login
+
+- **UI & Onboarding**: Includes a 3-slide welcome carousel (`app/onboarding.tsx`) and a Personal Dashboard (`app/dashboard.tsx`) showing Today's Plan, Next Revision, Weak Topics (from actual quiz attempts), Recent Activity, Asia/Kolkata daily streak, and 3/7/14-day reward milestone previews (`Reward preview · not redeemable`).
+- **Local vs. Supabase mode**:
+  - By default (when `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are unset), all study kits and study events are stored in browser `localStorage` (`studyfold.v4.1` and `studyfold.events.v1.<learnerId>`) with **no cross-device sync**.
+  - When `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are configured (and Google OAuth is enabled in Supabase), users can sign in with Google (`app/auth-pill.tsx`). Server-side `/api/study` verifies the Supabase Bearer token and scopes `study_events` and `study_days` strictly to `auth.uid()` via RLS (`supabase/migrations/001_study_dashboard.sql`).
+  - Existing Cloudflare / demo origin gate (`DEMO_ORIGIN`, `DEMO_PASSCODE` in `lib/access.ts`) remains unchanged and protects `/api` and `/api/study`.
+- **Rollback**: Switch back to `hackathon/antigravity-handoff` (`git checkout hackathon/antigravity-handoff`) or revert `feat/ui-dashboard-streak`. No remote migrations or production data are modified automatically.

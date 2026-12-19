@@ -11,6 +11,7 @@ import {
   Layers,
   Flame,
   LayoutDashboard,
+  ScanLine,
 } from "lucide-react";
 import { queue } from "../lib/plan";
 import {
@@ -36,6 +37,8 @@ import { Revision } from "./revision";
 import { Onboarding } from "./onboarding";
 import { DashboardPanel } from "./dashboard";
 import { AuthPill, type AuthProfile } from "./auth-pill";
+import { SimbiMascot, playSimbiChime } from "./simbi-mascot";
+import { LensScanner } from "./lens-scanner";
 
 const nav = ["Study kit", "Revision", "Book 1", "Ask"];
 const icons = [BookOpen, CalendarDays, BookMarked, MessageCircle];
@@ -136,6 +139,8 @@ export default function Home() {
 }
 
 function Workspace({ demoMode }: { demoMode: boolean }) {
+  const [lensOpen, setLensOpen] = useState(false);
+  const [scannedQuestion, setScannedQuestion] = useState("");
   const supabaseConfigured = isSupabaseConfigured();
   const [profile, setProfile] = useState<AuthProfile>({
     learnerId: "local-default",
@@ -388,9 +393,7 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
       <header>
         <div className="bar">
           <button className="brand" onClick={() => open("New")}>
-            <span>
-              <BookOpen />
-            </span>
+            <SimbiMascot size={32} state={busy ? "thinking" : "idle"} />
             StudyFold
           </button>
           <nav>
@@ -475,6 +478,25 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
 
         {tab === 0 && (
           <div className="dash-toggle-bar">
+            <button
+              type="button"
+              className="primary lens-launch-btn"
+              onClick={() => setLensOpen(true)}
+            >
+              <ScanLine size={16} />
+              Scan and learn
+            </button>
+            <button
+              type="button"
+              className="pill-filter simbi-launch-btn"
+              onClick={() => {
+                playSimbiChime("greet");
+                go(3);
+              }}
+            >
+              <SimbiMascot size={20} state="idle" />
+              Learn with Simbi
+            </button>
             <button
               type="button"
               className={showDash ? "pill-filter active" : "pill-filter"}
@@ -674,8 +696,26 @@ function Workspace({ demoMode }: { demoMode: boolean }) {
             </>
           ))}
         {tab >= 2 && (
-          <Tutor key={tab} book={tab === 2} run={run} study={s} busy={!!busy} />
+          <Tutor
+            key={tab}
+            book={tab === 2}
+            run={run}
+            study={s}
+            busy={!!busy}
+            initialQuestion={tab === 3 ? scannedQuestion : undefined}
+            onOpenLens={() => setLensOpen(true)}
+          />
         )}
+        <LensScanner
+          open={lensOpen}
+          busy={!!busy}
+          onClose={() => setLensOpen(false)}
+          run={run}
+          onScanned={(text) => {
+            setScannedQuestion(text);
+            go(3);
+          }}
+        />
         {busy && (
           <p className="status" role="status">
             <LoaderCircle />

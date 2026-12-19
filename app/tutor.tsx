@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Camera, Search } from "lucide-react";
+import { ScanLine, Search, Volume2, VolumeX } from "lucide-react";
 import { api, Cards, type Study, type Runner } from "./ui";
+import { SimbiMascot, playSimbiChime, speakSimbi } from "./simbi-mascot";
 import type { Card } from "../lib/domain";
 type Candidate = { number: number; scan_page: number; ocr_excerpt: string };
 type Reply = {
@@ -13,16 +14,35 @@ type Reply = {
 };
 type Chapter = { id: string; title: string };
 const cache = new Map<string, Card[]>();
+const mathPattern =
+  /[=+\-*/^√±×÷≤≥%]|\b(solve|equation|algebra|calculus|geometry|trigonometry|arithmetic|calculate|compute|evaluate|simplify|factor|derive|integrate|differentiate|area|perimeter|volume|angle|triangle|circle|fraction|ratio|percent|probability|matrix|slope|quadratic|linear|polynomial|theorem|prove|find\s+[a-z])\b/i;
+const hardPattern =
+  /\b(why\s+(?:does|do|is|are|did|would)|how\s+(?:to|does|do|can|would)|show\s+that|prove|debug|trace|predict|compare|explain\s+why|what\s+happens\s+if)\b/i;
+function needsHint(question: string, hasSource: boolean) {
+  const s = question.trim();
+  if (!s) return false;
+  return (
+    hasSource ||
+    mathPattern.test(s) ||
+    hardPattern.test(s) ||
+    s.includes("\n") ||
+    s.split(/\s+/).length >= 8
+  );
+}
 export function Tutor({
   book,
   run,
   study,
   busy,
+  initialQuestion,
+  onOpenLens,
 }: {
   book: boolean;
   run: Runner;
   study?: Study;
   busy: boolean;
+  initialQuestion?: string;
+  onOpenLens?: () => void;
 }) {
   const [chapters, list] = useState<Chapter[]>([]),
     [chapter, set] = useState(book ? "I-04" : ""),
@@ -30,17 +50,27 @@ export function Tutor({
   const [query, search] = useState(""),
     [rows, results] = useState<Candidate[]>(),
     [candidate, choose] = useState<Candidate>();
-  const [q, type] = useState(""),
+  const [q, type] = useState(initialQuestion || ""),
     [reply, answer] = useState<Reply>(),
+    [usedMode, setUsedMode] = useState(""),
     [cards, show] = useState<Card[]>(),
-    [confirmed, confirm] = useState(false);
+    [confirmed, confirm] = useState(false),
+    [soundOn, setSoundOn] = useState(true);
   useEffect(() => {
+    if (initialQuestion) {
+      type(initialQuestion);
+      confirm(false);
+      answer(undefined);
+    }
+  }, [initialQuestion]);
+  useEffect(() => {
+    if (!book) return;
     api<Chapter[]>({ op: "chapters" })
       .then(list)
       .catch((e) =>
         fail(e instanceof Error ? e.message : "Check the Book 1 index."),
       );
-  }, []);
+  }, [book]);
   function change(s: string) {
     type(s);
     confirm(false);
@@ -55,7 +85,8 @@ export function Tutor({
     });
   }
   function send(mode: string) {
-    run("Qwen is reading your question…", async () => {
+    run("Simbi is thinking…", async () => {
+      setUsedMode(mode);
       answer(undefined);
       show(undefined);
       answer(
@@ -63,10 +94,11 @@ export function Tutor({
           op: book ? "book" : "ask",
           q,
           mode,
-          chapter: chapter === "kit" ? "" : chapter,
+          chapter: book && chapter && chapter !== "kit" ? chapter : undefined,
           pages: chapter === "kit" ? study?.pages : undefined,
         }),
       );
+      if (soundOn) playSimbiChime("reply");
     });
   }
   function flash() {
@@ -78,65 +110,67 @@ export function Tutor({
       show(found);
     });
   }
-  function scan(file?: File) {
-    if (!file) return;
-    run("Transcribing the photo…", async () => {
-      if (file.size > 15000000)
-        throw Error("Use a smaller photo or type your question.");
-      const img = await createImageBitmap(file);
-      const c = document.createElement("canvas"),
-        scale = Math.min(1, 1400 / Math.max(img.width, img.height));
-      c.width = img.width * scale;
-      c.height = img.height * scale;
-      c.getContext("2d")?.drawImage(img, 0, 0, c.width, c.height);
-      img.close();
-      const { transcript } = await api<{ transcript: string }>({
-        op: "scan",
-        image: c.toDataURL("image/jpeg", 0.86).split(",")[1],
-      });
-      if (!transcript.trim())
-        throw Error("Could not read that photo. Type the question below.");
-      change(q ? q + "\n" + transcript : transcript);
-    });
-  }
   return (
     <>
-      <h1>{book ? "Book 1" : "Ask a question"}</h1>
-      <p>
-        {book
-          ? "Bifocal Computer Science XII · Local OCR index. Check wording against the printed exercise."
-          : "Type a question or scan a cropped photo. Check the text before choosing how to get help."}
-      </p>
+      {book ? (
+        <>
+          <h1>Book 1</h1>
+          <p>
+            Bifocal Computer Science XII · Local OCR index. Check wording against the printed exercise.
+          </p>
+        </>
+      ) : (
+        <div className="simbi-chat-head">
+          <SimbiMascot
+            size={62}
+            state={busy ? "thinking" : reply ? "speaking" : "idle"}
+            interactive
+          />
+          <div className="simbi-chat-copy">
+            <h1>Learn with Simbi</h1>
+            <p>
+              Tap Simbi or ask anything—replies in your language.
+            </p>
+          </div>
+          <button
+            type="button"
+            className={`sound-toggle ${soundOn ? "is-on" : ""}`}
+            onClick={() => {
+              const next = !soundOn;
+              setSoundOn(next);
+              if (next) playSimbiChime("greet");
+            }}
+            title={soundOn ? "Mute Simbi sound effects" : "Turn on Simbi sound effects"}
+          >
+            {soundOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
+            <span>{soundOn ? "Sound" : "Muted"}</span>
+          </button>
+        </div>
+      )}
       <section className="sheet">
         <fieldset disabled={busy}>
-          <label>
-            {book ? "Paper and chapter" : "Use material from"}
-            <select
-              value={chapter}
-              onChange={(e) => {
-                set(e.target.value);
-                results(undefined);
-                choose(undefined);
-                change(book ? "" : q);
-              }}
-            >
-              {!book && (
-                <>
-                  <option value="">General knowledge</option>
-                  {!!study?.pages.length && (
-                    <option value="kit">{study.kit.title}</option>
-                  )}
-                </>
-              )}
-              {chapters.map((c) => (
-                <option key={c.id} value={c.id}>
-                  Paper {c.id.split("-")[0]} · Chapter{" "}
-                  {Number(c.id.split("-")[1])} · {c.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          {loadError && <p>Book index unavailable. {loadError}</p>}
+          {book && (
+            <label>
+              Paper and chapter
+              <select
+                value={chapter}
+                onChange={(e) => {
+                  set(e.target.value);
+                  results(undefined);
+                  choose(undefined);
+                  change("");
+                }}
+              >
+                {chapters.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    Paper {c.id.split("-")[0]} · Chapter{" "}
+                    {Number(c.id.split("-")[1])} · {c.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {book && loadError && <p>Book index unavailable. {loadError}</p>}
           {book ? (
             <>
               <form
@@ -184,18 +218,17 @@ export function Tutor({
               ))}
             </>
           ) : (
-            <label className="upload">
-              <Camera /> Scan question
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                onChange={(e) => {
-                  scan(e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-              />
-            </label>
+            onOpenLens && (
+              <div className="row scan-bar">
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={onOpenLens}
+                >
+                  <ScanLine /> Scan and learn
+                </button>
+              </div>
+            )
           )}
           {(!book || candidate) && (
             <>
@@ -216,12 +249,30 @@ export function Tutor({
                   Confirm and answer in brief
                 </button>
               ) : confirmed ? (
-                <div className="row">
-                  {["Hint", "Explain simply", "Direct answer"].map((m) => (
-                    <button key={m} onClick={() => send(m)}>
-                      {m}
-                    </button>
-                  ))}
+                <div className="row mode-row">
+                  {["Hint", "Explain simply", "Direct answer"].map((m) => {
+                    const hintReady = m === "Hint" && needsHint(q, !!chapter);
+                    const cls =
+                      m === "Hint"
+                        ? hintReady
+                          ? "hint-ready"
+                          : "hint-soft"
+                        : "";
+                    return (
+                      <button
+                        key={m}
+                        className={cls || undefined}
+                        title={
+                          m === "Hint" && !hintReady
+                            ? "Best for math or tricky questions"
+                            : undefined
+                        }
+                        onClick={() => send(m)}
+                      >
+                        {m}
+                      </button>
+                    );
+                  })}
                 </div>
               ) : (
                 <button
@@ -234,41 +285,83 @@ export function Tutor({
               )}
             </>
           )}
-          {reply && (
-            <article>
-              <small>
-                {reply.kind === "clarify" ? (
-                  "Clarify your question above"
-                ) : reply.kind === "step" ? (
-                  "Study hint"
-                ) : (
+          {reply && (() => {
+            const parts = reply.answer
+              .split(/(?<=[.!?।])\s+/)
+              .map((p) => p.trim())
+              .filter(Boolean);
+            const lead = parts[0] || reply.answer;
+            const rest = parts.slice(1);
+            const badge =
+              reply.kind === "clarify"
+                ? "Quick check"
+                : reply.kind === "step"
+                  ? "Study hint"
+                  : usedMode === "Explain simply"
+                    ? "Kid-simple"
+                    : usedMode || "Answer";
+            return (
+              <article className="simbi-reply-card">
+                <div className="simbi-reply-top">
+                  <span className="simbi-reply-badge">{badge}</span>
+                  <small>
+                    {reply.kind === "clarify"
+                      ? "Clarify your question above"
+                      : reply.refs.length
+                        ? (chapter === "kit"
+                            ? study?.kind + " "
+                            : "Lesson scan pages ") + reply.refs.join(", ")
+                        : "Simbi tutor"}
+                  </small>
+                  <button
+                    type="button"
+                    className="listen-btn"
+                    onClick={() => speakSimbi(reply.answer)}
+                    title="Read this answer aloud"
+                  >
+                    <Volume2 size={14} /> Listen
+                  </button>
+                </div>
+                <div className="simbi-reply-lead">{lead}</div>
+                {rest.length > 0 && (
+                  <p className="simbi-reply-body">{rest.join(" ")}</p>
+                )}
+                {!book && reply.kind !== "clarify" && (
+                  <div className="simbi-followup">
+                    {usedMode !== "Explain simply" && (
+                      <button type="button" onClick={() => send("Explain simply")}>
+                        Explain like I&apos;m 5
+                      </button>
+                    )}
+                    {usedMode !== "Hint" && needsHint(q, false) && (
+                      <button type="button" onClick={() => send("Hint")}>
+                        Give a hint
+                      </button>
+                    )}
+                    {usedMode !== "Direct answer" && (
+                      <button type="button" onClick={() => send("Direct answer")}>
+                        Direct answer
+                      </button>
+                    )}
+                  </div>
+                )}
+                {book && (
                   <>
-                    Qwen generated ·{" "}
-                    {reply.refs.length
-                      ? (chapter === "kit"
-                          ? study?.kind + " "
-                          : "Lesson scan pages ") + reply.refs.join(", ")
-                      : "General answer"}
+                    <p>
+                      <b>Key idea</b> · {reply.idea}
+                    </p>
+                    <p>
+                      <b>Plain meaning</b> · {reply.term} – {reply.meaning}
+                    </p>
+                    <button onClick={flash}>
+                      Want flashcards from this chapter?
+                    </button>
+                    {cards && <Cards cards={cards} />}
                   </>
                 )}
-              </small>
-              <h3>{reply.answer}</h3>
-              {book && (
-                <>
-                  <p>
-                    <b>Key idea</b> · {reply.idea}
-                  </p>
-                  <p>
-                    <b>Plain meaning</b> · {reply.term} – {reply.meaning}
-                  </p>
-                  <button onClick={flash}>
-                    Want flashcards from this chapter?
-                  </button>
-                  {cards && <Cards cards={cards} />}
-                </>
-              )}
-            </article>
-          )}
+              </article>
+            );
+          })()}
         </fieldset>
       </section>
     </>
